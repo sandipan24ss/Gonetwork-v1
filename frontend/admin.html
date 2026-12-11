@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin - GoNetwork</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/home.css">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/a11y.css">
+<link rel="dns-prefetch" href="https://www.gstatic.com">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23066f87'/%3E%3Ctext x='16' y='23' font-size='20' font-weight='700' text-anchor='middle' fill='white' font-family='Arial'%3EG%3C/text%3E%3C/svg%3E">
+</head>
+
+<body>
+<p class="net-banner" id="netStatus" role="status" aria-live="polite"></p>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="header">
+  <div class="brand">
+    <div class="brand-mark">G</div>
+    GoNetwork admin
+  </div>
+  <div class="header-right">
+    <a class="nav-link" href="home.html">← Site</a>
+  </div>
+</header>
+
+<main class="main" id="main" tabindex="-1">
+  <div class="section-heading">
+    <h1>Admin dashboard</h1>
+    <p>Sign in with the admin account, then confirm with the admin password.</p>
+  </div>
+
+  <div class="checking" id="checking" role="status" aria-busy="true">
+    Checking your login…
+    <span class="skel skel-line" style="margin-top:16px"></span>
+  </div>
+
+  <!-- step 1: a plain Firebase login. Admin rights are granted by the backend, never by this page. -->
+  <div class="auth-box" id="authBox" style="display:none">
+    <h2>Sign in</h2>
+    <p>Use the admin account. Nothing on this page can grant admin rights; the server decides.</p>
+    <form id="authForm" novalidate>
+      <div class="field">
+        <label for="email">Email *</label>
+        <input type="email" id="email" required autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="pass">Password *</label>
+        <input type="password" id="pass" required autocomplete="current-password" minlength="6">
+      </div>
+      <p class="form-error" id="authError" role="alert"></p>
+      <button type="submit" class="dealer-cta" id="authBtn">Sign in</button>
+    </form>
+  </div>
+
+  <!-- step 2: prove it is the admin with the separate admin password -->
+  <form id="adminForm" class="post-form" style="display:none" novalidate>
+    <h2>Admin confirmation</h2>
+    <p class="tracker-note">
+      Enter the admin email and admin password. They are checked on the server and never stored here.
+    </p>
+    <div class="field">
+      <label for="adminEmail">Admin email *</label>
+      <input type="email" id="adminEmail" required autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="adminPass">Admin password *</label>
+      <input type="password" id="adminPass" required autocomplete="off">
+    </div>
+    <p class="form-error" id="adminError" role="alert"></p>
+    <button type="submit" class="dealer-cta" id="adminBtn">Unlock dashboard</button>
+  </form>
+
+  <!-- step 3: the dashboard -->
+  <section id="dashboard" style="display:none">
+    <div class="uploader-row" style="justify-content:space-between;margin-bottom:8px">
+      <p class="tracker-note" id="whoAmI"></p>
+      <div class="uploader-row">
+        <button type="button" class="dealer-cta ghost" id="refresh">Refresh</button>
+        <button type="button" class="dealer-cta ghost" id="lock">Lock dashboard</button>
+      </div>
+    </div>
+
+    <div class="admin-grid" id="stats" aria-live="polite"></div>
+
+    <h2>Dealer applications</h2>
+    <div class="uploader-row" role="group" aria-label="Filter applications by status">
+      <label for="statusFilter" class="sr-only">Application status</label>
+      <select id="statusFilter">
+        <option value="pending" selected>Pending</option>
+        <option value="approved">Approved</option>
+        <option value="rejected">Rejected</option>
+        <option value="withdrawn">Withdrawn</option>
+        <option value="all">All</option>
+      </select>
+    </div>
+    <div id="applications" aria-live="polite" aria-busy="true"></div>
+
+    <h2 style="margin-top:28px">Reported content</h2>
+    <div id="reports" aria-live="polite"></div>
+
+    <h2 style="margin-top:28px">Recent posts</h2>
+    <div id="posts" aria-live="polite"></div>
+
+    <h2 style="margin-top:28px">Users</h2>
+    <div id="users" aria-live="polite"></div>
+  </section>
+</main>
+
+<script src="assets/session.js" defer></script>
+<script type="module" src="assets/offline.js"></script>
+<script type="module" src="assets/a11y.js"></script>
+<script type="module" src="assets/admin.js"></script>
+</body>
+</html>

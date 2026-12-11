@@ -1,0 +1,16 @@
+# Cloudflare Pages/Workers header rules - the equivalent of vercel.json on this host.
+# docs: https://developers.cloudflare.com/pages/configuration/headers/
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://i.ibb.co https://*.ibb.co; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebasedatabase.app https://*.firebasedatabase.app wss://*.firebaseio.com https://gonetwork-backend.vercel.app; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  X-Content-Type-Options: nosniff
+

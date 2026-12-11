@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create Post - GoNetwork</title>
+
+<link rel="stylesheet" href="assets/post.css">
+<link rel="dns-prefetch" href="https://www.gstatic.com">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23066f87'/%3E%3Ctext x='16' y='23' font-size='20' font-weight='700' text-anchor='middle' fill='white' font-family='Arial'%3EG%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/a11y.css">
+</head>
+
+<body>
+<p class="net-banner" id="netStatus" role="status" aria-live="polite"></p>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header>
+  <div class="logo">GoNetwork</div>
+  <a href="home.html" class="back">← Back to Home</a>
+</header>
+
+<main id="main" tabindex="-1">
+
+  <div class="heading">
+    <h1>Create a post</h1>
+    <p>Tell people what you're looking to buy. Connect with others and make group buying easier.</p>
+  </div>
+
+  <div class="checking" id="checking" role="status" aria-busy="true">Checking your login…<span class="skel skel-line" style="margin-top:16px"></span><span class="skel skel-line" style="width:70%"></span></div>
+
+  <div class="auth-box" id="authBox">
+    <h2 id="authTitle">Log in to post</h2>
+    <p>You need a free account so people know who posted and can reach you. Browsing posts never needs one.</p>
+    <form id="authForm">
+      <div class="field signup-only">
+        <label for="authName">Your name *</label>
+        <input type="text" id="authName" autocomplete="name">
+      </div>
+      <div class="field">
+        <label for="authEmail">Email *</label>
+        <input type="email" id="authEmail" required autocomplete="email">
+      </div>
+      <div class="field">
+        <label for="authPass">Password *</label>
+        <input type="password" id="authPass" required minlength="6" autocomplete="current-password">
+      </div>
+      <p class="form-error" id="authErr" role="alert"></p>
+      <button type="submit" class="publish" id="authGo">Log in</button>
+    </form>
+    <p class="auth-switch" id="authSwitch"></p>
+  </div>
+
+  <form id="postForm" style="display:none">
+  <fieldset id="postFields">
+    <legend class="sr-only">Post details</legend>
+
+    <div class="field">
+      <label for="category">Product Category *</label>
+      <select id="category" required>
+        <option value="">Select a category</option>
+        <option>Electronics</option>
+        <option>Mobile Phones & Accessories</option>
+        <option>Computers & Accessories</option>
+        <option>Cars & Car Accessories</option>
+        <option>Bikes & Bike Accessories</option>
+        <option>Home Appliances</option>
+        <option>Furniture</option>
+        <option>Construction Materials</option>
+        <option>Clothing</option>
+        <option>Agriculture</option>
+        <option>Other</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="product">Product / Model Name *</label>
+      <input
+        type="text"
+        id="product"
+        list="productSuggestions"
+        aria-describedby="productHint"
+        placeholder="e.g. iPhone 17, Tata Nexon, Cement"
+        required
+      >
+
+      <datalist id="productSuggestions">
+        <option value="iPhone 17">
+        <option value="iPhone 16">
+        <option value="Samsung Galaxy S25">
+        <option value="Samsung Galaxy A56">
+        <option value="OnePlus 13">
+        <option value="Redmi Note 14">
+        <option value="MacBook Air">
+        <option value="HP Laptop">
+        <option value="Dell Laptop">
+        <option value="Tata Nexon">
+        <option value="Mahindra Scorpio">
+        <option value="Hyundai Creta">
+        <option value="Maruti Suzuki Swift">
+        <option value="Royal Enfield Classic 350">
+        <option value="TVS Apache">
+        <option value="Honda Activa">
+        <option value="Cement">
+        <option value="Steel">
+        <option value="Tiles">
+        <option value="Refrigerator">
+        <option value="Washing Machine">
+        <option value="Air Conditioner">
+      </datalist>
+
+      <div class="hint" id="productHint">You can type any product or model name.</div>
+    </div>
+
+    <div class="row">
+
+      <div class="field">
+        <label for="location">Your Location *</label>
+        <input
+          type="text"
+          id="location"
+          placeholder="e.g. Malbazar, West Bengal"
+          required
+        >
+      </div>
+
+      <div class="field">
+        <label for="price">Target Price (₹) *</label>
+        <input
+          type="number"
+          id="price"
+          min="1"
+          placeholder="Enter your expected price"
+          required
+        >
+      </div>
+
+    </div>
+
+    <div class="field">
+      <label for="details">Post Details *</label>
+      <textarea
+        id="details"
+        placeholder="Describe what you want to buy, your expectations, preferred brand, specifications or any other details..."
+        required
+      ></textarea>
+    </div>
+
+    <fieldset class="uploader" id="imagesField" style="display:none">
+      <legend>Product pictures <span style="font-weight:400">(optional)</span></legend>
+      <p class="hint" id="imagesHint">Up to 6 pictures, 5 MB each, JPG/PNG/WebP/GIF.</p>
+      <div class="uploader-row">
+        <input type="file" id="postImages" accept="image/jpeg,image/png,image/webp,image/gif" multiple
+          aria-describedby="imagesHint">
+      </div>
+      <p class="uploader-status" id="postImagesStatus" role="status" aria-live="polite"></p>
+      <ul class="thumbs" id="postThumbs" aria-label="Product pictures"></ul>
+    </fieldset>
+
+    <div class="field" id="listingField" style="display:none">
+      <label for="listingType">Post as</label>
+      <select id="listingType" aria-describedby="listingHint">
+        <option value="buyer" selected>I'm looking to buy</option>
+        <option value="dealer">Sell this (verified dealer listing)</option>
+      </select>
+      <p class="hint" id="listingHint">Dealer listings show your verified badge and reach buyers in the feed.</p>
+    </div>
+
+    <div class="dealer-line" id="dealerLine">
+      Are you a dealer?
+      <span><a href="dealer.html">Apply to sell on GoNetwork</a></span>
+    </div>
+
+    <p class="status" id="postStatus" role="status" aria-live="polite"></p>
+
+    <button type="submit" class="publish" id="publishBtn">
+      Publish Post
+    </button>
+
+  </fieldset>
+  </form>
+
+</main>
+
+<script src="assets/session.js" defer></script>
+<script type="module" src="assets/post.js"></script>
+
+<script type="module" src="assets/a11y.js"></script>
+<script type="module" src="assets/offline.js"></script>
+</body>
+</html>

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dealer - GoNetwork</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/home.css">
+<link rel="stylesheet" href="assets/base.css">
+  <link rel="stylesheet" href="assets/a11y.css">
+<link rel="dns-prefetch" href="https://www.gstatic.com">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23066f87'/%3E%3Ctext x='16' y='23' font-size='20' font-weight='700' text-anchor='middle' fill='white' font-family='Arial'%3EG%3C/text%3E%3C/svg%3E">
+</head>
+
+<body>
+<p class="net-banner" id="netStatus" role="status" aria-live="polite"></p>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="header">
+  <div class="brand">
+    <div class="brand-mark">G</div>
+    GoNetwork
+  </div>
+  <div class="header-right">
+    <a class="nav-link" href="home.html">← Home</a>
+  </div>
+</header>
+
+<main class="main" id="main" tabindex="-1">
+  <div class="section-heading">
+    <h1>Dealer account</h1>
+    <p>Sell on GoNetwork. Buyers can message you directly once your listings are live.</p>
+  </div>
+
+  <div class="checking" id="checking" role="status" aria-busy="true">
+    Checking your login…
+    <span class="skel skel-line" style="margin-top:16px"></span>
+    <span class="skel skel-line" style="width:70%"></span>
+  </div>
+
+  <div class="auth-box" id="authBox" style="display:none">
+    <h2>Log in to continue</h2>
+    <p>You need an account before you can apply as a dealer or manage listings.</p>
+    <a class="dealer-cta" href="home.html">Log in or sign up</a>
+  </div>
+
+  <!-- 1. status tracker, always visible for a logged-in user -->
+  <section id="statusCard" class="dealer-tracker" style="display:none" aria-live="polite">
+    <div class="tracker-head">
+      <span class="tracker-dot" id="statusDot" aria-hidden="true"></span>
+      <strong>Status:</strong>
+      <span id="statusText">Not applied</span>
+    </div>
+    <p class="tracker-note" id="statusNote"></p>
+    <div class="uploader-row" id="statusActions"></div>
+  </section>
+
+  <!-- 2. the application form, only when it makes sense to show it -->
+  <form id="applyForm" class="post-form" style="display:none" novalidate>
+    <h2>Apply to become a dealer</h2>
+    <p class="tracker-note">
+      We check every application by hand. Your business proof is only visible to the admin team.
+    </p>
+
+    <div class="field">
+      <label for="business">Business name *</label>
+      <input type="text" id="business" name="business" required maxlength="80" autocomplete="organization">
+    </div>
+    <div class="field">
+      <label for="phone">Business phone *</label>
+      <input type="tel" id="phone" name="phone" required maxlength="20" autocomplete="tel"
+        aria-describedby="phoneHint">
+      <p class="hint" id="phoneHint">Buyers will use this number only if you share it.</p>
+    </div>
+    <div class="field">
+      <label for="location">City and state *</label>
+      <input type="text" id="location" name="location" required maxlength="80" placeholder="e.g. Siliguri, West Bengal">
+    </div>
+    <div class="field">
+      <label for="about">About your business *</label>
+      <textarea id="about" name="about" required rows="4" maxlength="600"></textarea>
+    </div>
+
+    <fieldset class="uploader">
+      <legend>Business proof *</legend>
+      <p class="hint" id="proofHint">
+        A photo of your GST, shop licence or similar. Uploaded through GoNetwork and seen only by admins.
+      </p>
+      <div class="uploader-row">
+        <input type="file" id="proofFile" accept="image/jpeg,image/png,image/webp,image/gif" aria-describedby="proofHint">
+        <button type="button" class="dealer-cta ghost" id="proofUpload">Upload proof</button>
+      </div>
+      <p class="uploader-status" id="proofStatus" role="status" aria-live="polite"></p>
+      <ul class="thumbs" id="proofThumbs" aria-label="Uploaded business proof"></ul>
+      <div class="field">
+        <label for="proofKind">What is this document?</label>
+        <select id="proofKind">
+          <option value="gst">GST certificate</option>
+          <option value="license">Shop or trade licence</option>
+          <option value="shop">Photo of the shop</option>
+          <option value="other" selected>Other proof</option>
+        </select>
+      </div>
+    </fieldset>
+
+    <p class="form-error" id="applyError" role="alert"></p>
+    <button type="submit" class="dealer-cta" id="applyBtn">Send application</button>
+  </form>
+
+  <!-- 3. listings, for an approved dealer -->
+  <section id="listingCard" style="display:none">
+    <h2>Your listings</h2>
+    <p class="tracker-note">
+      Verified dealers can publish product listings and sell offers. Buyers see your badge and can message you.
+    </p>
+
+    <form id="listingForm" class="post-form" novalidate>
+      <div class="field">
+        <label for="category">Category *</label>
+        <select id="category" required>
+          <option value="">Select a category</option>
+          <option>Electronics</option>
+          <option>Mobile Phones &amp; Accessories</option>
+          <option>Computers &amp; Accessories</option>
+          <option>Cars &amp; Car Accessories</option>
+          <option>Bikes &amp; Bike Accessories</option>
+          <option>Home Appliances</option>
+          <option>Furniture</option>
+          <option>Construction Materials</option>
+          <option>Clothing</option>
+          <option>Agriculture</option>
+          <option>Other</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="product">Product or model *</label>
+        <input type="text" id="product" required maxlength="80">
+      </div>
+      <div class="field">
+        <label for="listingLocation">Location *</label>
+        <input type="text" id="listingLocation" required maxlength="80" placeholder="e.g. Siliguri, West Bengal">
+      </div>
+      <div class="field">
+        <label for="price">Price (₹) *</label>
+        <input type="number" id="price" required min="1" max="100000000" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label for="details">Details *</label>
+        <textarea id="details" required rows="4" maxlength="1000"
+          aria-describedby="detailsHint"></textarea>
+        <p class="hint" id="detailsHint">At least 10 characters. Condition, warranty, delivery, quantity.</p>
+      </div>
+
+      <fieldset class="uploader">
+        <legend>Product pictures</legend>
+        <div class="uploader-row">
+          <input type="file" id="listingImages" accept="image/jpeg,image/png,image/webp,image/gif" multiple
+            aria-describedby="listingImagesHint">
+        </div>
+        <p class="hint" id="listingImagesHint">Up to 6 pictures, 5 MB each, JPG/PNG/WebP/GIF.</p>
+        <p class="uploader-status" id="listingImagesStatus" role="status" aria-live="polite"></p>
+        <ul class="thumbs" id="listingThumbs" aria-label="Product pictures"></ul>
+      </fieldset>
+
+      <p class="form-error" id="listingError" role="alert"></p>
+      <div class="uploader-row">
+        <button type="submit" class="dealer-cta" id="publishBtn">Publish listing</button>
+        <button type="button" class="dealer-cta ghost" id="cancelEdit" style="display:none">Cancel edit</button>
+      </div>
+    </form>
+
+    <h2 style="margin-top:28px">Published</h2>
+    <div id="myListings" aria-busy="true">
+      <span class="skel skel-line"></span>
+      <span class="skel skel-line" style="width:80%"></span>
+    </div>
+  </section>
+</main>
+
+<script src="assets/session.js" defer></script>
+<script type="module" src="assets/offline.js"></script>
+<script type="module" src="assets/a11y.js"></script>
+<script type="module" src="assets/dealer-page.js"></script>
+</body>
+</html>
