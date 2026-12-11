@@ -1,0 +1,1967 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+<meta name="theme-color" content="#f4fbfc">
+<title>Collective — Home</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg: #f4fafb;
+  --surface: #ffffff;
+  --surface-2: #f0f8fa;
+  --text: #172d35;
+  --muted: #81939a;
+  --line: #e5eff1;
+  --blue: #087eaa;
+  --blue-dark: #056487;
+  --blue-light: #e6f6fa;
+  --green: #159b75;
+  --red: #dc6262;
+  --shadow: 0 8px 30px rgba(24, 82, 99, .06);
+  --radius: 18px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: Inter, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+button, input, textarea, select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 3px solid rgba(8,126,170,.2);
+  outline-offset: 2px;
+}
+
+.app {
+  width: 100%;
+  max-width: 760px;
+  margin: auto;
+  min-height: 100vh;
+  padding-bottom: 100px;
+}
+
+/* HEADER */
+
+.header {
+  height: 72px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(255,255,255,.9);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  backdrop-filter: blur(16px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: linear-gradient(145deg,#13b8c9,#087eaa);
+  display: grid;
+  place-items: center;
+  color: white;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.location-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  padding: 9px 12px;
+  max-width: 180px;
+}
+
+.location-chip span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.avatar {
+  width: 37px;
+  height: 37px;
+  border: none;
+  border-radius: 50%;
+  background: var(--blue-light);
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* MAIN */
+
+.main {
+  padding: 18px 16px 25px;
+}
+
+.page {
+  display: none;
+}
+
+.page.active {
+  display: block;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 3px 2px 16px;
+}
+
+.section-heading h2 {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -.5px;
+}
+
+.section-heading p {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+/* SEARCH */
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0 15px;
+  height: 48px;
+  margin-bottom: 15px;
+  box-shadow: 0 3px 12px rgba(20,80,100,.025);
+}
+
+.search-box span {
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.search-box input {
+  border: none;
+  outline: none;
+  background: transparent;
+  width: 100%;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.search-box input::placeholder {
+  color: #a2b1b6;
+}
+
+/* FILTERS */
+
+.filters {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 14px;
+  scrollbar-width: none;
+}
+
+.filters::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-btn {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  padding: 9px 14px;
+  border-radius: 30px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 700;
+  transition: .2s;
+}
+
+.filter-btn.active {
+  background: var(--blue);
+  color: white;
+  border-color: var(--blue);
+}
+
+/* POSTS */
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.post-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 17px;
+  box-shadow: var(--shadow);
+  animation: appear .25s ease;
+}
+
+@keyframes appear {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.post-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.author-avatar {
+  width: 39px;
+  height: 39px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--blue-light);
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.author-name {
+  font-size: 12px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.author-meta {
+  color: var(--muted);
+  font-size: 10px;
+  margin-top: 4px;
+}
+
+.role-tag {
+  padding: 5px 8px;
+  border-radius: 20px;
+  font-size: 9px;
+  font-weight: 800;
+  background: #edf7fa;
+  color: var(--blue);
+}
+
+.role-tag.dealer {
+  background: #eaf8f1;
+  color: var(--green);
+}
+
+.verified {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #168ec0;
+  color: white;
+  font-size: 10px;
+}
+
+.post-category {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  color: var(--blue);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  margin-bottom: 8px;
+}
+
+.post-category .dot {
+  color: #b5c5ca;
+}
+
+.post-title {
+  font-size: 17px;
+  line-height: 1.35;
+  letter-spacing: -.45px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.post-description {
+  color: #71848b;
+  font-size: 12px;
+  line-height: 1.65;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+
+.post-info {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.info-item {
+  background: var(--surface-2);
+  border-radius: 11px;
+  padding: 10px;
+  min-width: 0;
+}
+
+.info-label {
+  font-size: 9px;
+  color: var(--muted);
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+
+.info-value {
+  font-size: 12px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.discount-box {
+  background: #f0faf6;
+  border: 1px solid #e0f3eb;
+  padding: 11px;
+  border-radius: 11px;
+  margin-bottom: 13px;
+}
+
+.discount-title {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--green);
+  margin-bottom: 6px;
+}
+
+.discount-text {
+  font-size: 11px;
+  line-height: 1.6;
+  color: #527d6e;
+  overflow-wrap: anywhere;
+}
+
+.post-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+
+.interest-count {
+  font-size: 10px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.post-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.btn {
+  border: none;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 10px;
+  font-weight: 800;
+  transition: .2s;
+}
+
+.btn-primary {
+  background: var(--blue);
+  color: white;
+}
+
+.btn-primary:hover {
+  background: var(--blue-dark);
+}
+
+.btn-light {
+  background: var(--blue-light);
+  color: var(--blue);
+}
+
+.btn-danger {
+  background: #fff0f0;
+  color: var(--red);
+}
+
+.btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 55px 20px;
+  background: white;
+  border: 1px dashed #d8e8ec;
+  border-radius: 18px;
+}
+
+.empty-icon {
+  font-size: 28px;
+  margin-bottom: 12px;
+  color: var(--blue);
+}
+
+.empty-state h3 {
+  font-size: 15px;
+  margin-bottom: 7px;
+}
+
+.empty-state p {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* FORMS */
+
+.form-group {
+  margin-bottom: 14px;
+}
+
+.form-group label {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  margin-bottom: 7px;
+}
+
+.form-control {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: #fbfefe;
+  border-radius: 11px;
+  padding: 12px;
+  font-size: 12px;
+  color: var(--text);
+  outline: none;
+}
+
+.form-control:focus {
+  border-color: #8bcbdc;
+}
+
+textarea.form-control {
+  min-height: 85px;
+  resize: vertical;
+}
+
+/* MODALS */
+
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(15,40,50,.42);
+  backdrop-filter: blur(5px);
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-overlay.show {
+  display: flex;
+}
+
+.modal {
+  width: 100%;
+  max-width: 480px;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: white;
+  border-radius: 20px;
+  padding: 22px;
+  box-shadow: 0 20px 70px rgba(0,0,0,.16);
+  animation: appear .2s ease;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.modal-header h2 {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.close-btn {
+  border: none;
+  background: var(--surface-2);
+  width: 31px;
+  height: 31px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.role-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.choice {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 12px;
+  padding: 13px;
+  text-align: left;
+}
+
+.choice.selected {
+  border-color: var(--blue);
+  background: var(--blue-light);
+}
+
+.choice strong {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+
+.choice small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+/* MESSAGES */
+
+.message-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.message-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  cursor: pointer;
+}
+
+.message-item:hover {
+  background: var(--surface-2);
+}
+
+.message-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.message-details strong {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+
+.message-details p {
+  color: var(--muted);
+  font-size: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.message-arrow {
+  color: var(--muted);
+}
+
+/* CHAT */
+
+.chat-box {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  overflow: hidden;
+}
+
+.chat-header {
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.chat-messages {
+  height: 300px;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chat-bubble {
+  max-width: 80%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 11px;
+  line-height: 1.5;
+  background: var(--surface-2);
+  align-self: flex-start;
+  overflow-wrap: anywhere;
+}
+
+.chat-bubble.mine {
+  background: var(--blue);
+  color: white;
+  align-self: flex-end;
+}
+
+.chat-compose {
+  display: flex;
+  gap: 8px;
+  padding: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.chat-compose input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 11px;
+}
+
+/* PROFILE */
+
+.profile-card {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 22px;
+  text-align: center;
+  box-shadow: var(--shadow);
+}
+
+.profile-avatar {
+  width: 65px;
+  height: 65px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 12px;
+  background: var(--blue-light);
+  color: var(--blue);
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.profile-card h2 {
+  font-size: 17px;
+  margin-bottom: 5px;
+}
+
+.profile-card p {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 8px;
+  margin: 20px 0;
+}
+
+.stat {
+  background: var(--surface-2);
+  border-radius: 12px;
+  padding: 12px 5px;
+}
+
+.stat strong {
+  display: block;
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+
+.stat span {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.profile-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 15px;
+}
+
+.profile-actions button {
+  width: 100%;
+  text-align: left;
+  padding: 13px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 11px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* VERIFICATION */
+
+.info-panel {
+  padding: 15px;
+  border-radius: 13px;
+  background: var(--blue-light);
+  color: #376b7c;
+  font-size: 11px;
+  line-height: 1.65;
+  margin-bottom: 16px;
+}
+
+.status-panel {
+  padding: 13px;
+  border-radius: 12px;
+  background: #fff8e9;
+  color: #94702c;
+  font-size: 11px;
+  line-height: 1.6;
+  margin-bottom: 15px;
+}
+
+/* BOTTOM NAVIGATION */
+
+.bottom-nav {
+  position: fixed;
+  z-index: 50;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 760px;
+  height: 76px;
+  padding: 7px 12px max(7px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(5,1fr);
+  align-items: center;
+  background: rgba(255,255,255,.96);
+  border-top: 1px solid var(--line);
+  backdrop-filter: blur(18px);
+}
+
+.nav-btn {
+  border: none;
+  background: transparent;
+  color: #91a2a8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 58px;
+  font-size: 9px;
+  font-weight: 700;
+  transition: .2s;
+}
+
+.nav-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.nav-btn.active {
+  color: var(--blue);
+}
+
+.create-nav {
+  color: var(--blue);
+}
+
+.create-circle {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: linear-gradient(145deg,#12b4c5,#087eaa);
+  color: white;
+  font-size: 27px;
+  font-weight: 400;
+  line-height: 1;
+  box-shadow: 0 5px 14px rgba(8,126,170,.25);
+}
+
+/* ROLE SETUP */
+
+.setup-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: var(--bg);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.setup-screen.show {
+  display: flex;
+}
+
+.setup-card {
+  width: 100%;
+  max-width: 390px;
+  padding: 26px;
+  border-radius: 22px;
+  background: white;
+  box-shadow: var(--shadow);
+}
+
+.setup-card h1 {
+  font-size: 23px;
+  letter-spacing: -.7px;
+  margin: 17px 0 8px;
+}
+
+.setup-card > p {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-bottom: 22px;
+}
+
+.setup-card .choice {
+  width: 100%;
+  margin-bottom: 9px;
+}
+
+.toast {
+  position: fixed;
+  z-index: 300;
+  bottom: 92px;
+  left: 50%;
+  transform: translateX(-50%) translateY(15px);
+  opacity: 0;
+  pointer-events: none;
+  background: #173b47;
+  color: white;
+  padding: 12px 17px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  transition: .25s;
+  max-width: calc(100% - 30px);
+  text-align: center;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+@media (min-width: 600px) {
+  .main {
+    padding: 22px 22px 30px;
+  }
+
+  .post-card {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 380px) {
+  .header {
+    padding: 0 13px;
+  }
+
+  .location-chip {
+    max-width: 125px;
+  }
+
+  .post-card {
+    padding: 14px;
+  }
+
+  .post-title {
+    font-size: 15px;
+  }
+
+  .btn {
+    padding: 9px 10px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+  <header class="header">
+    <div class="brand">
+      <div class="brand-mark">C</div>
+      Collective
+    </div>
+
+    <div class="header-right">
+      <div class="location-chip">
+        <span>⌖</span>
+        <span id="headerLocation">Set location</span>
+      </div>
+      <button class="avatar" onclick="showPage('profile')" id="headerAvatar">U</button>
+    </div>
+  </header>
+
+  <main class="main">
+
+    <!-- HOME -->
+    <section class="page active" id="homePage">
+
+      <div class="search-box">
+        <span>⌕</span>
+        <input id="searchInput" type="search" placeholder="Search products, locations or buyers..." oninput="renderFeed()">
+      </div>
+
+      <div class="filters" id="filterBar">
+        <button class="filter-btn active" data-filter="All" onclick="setFilter('All',this)">All</button>
+        <button class="filter-btn" data-filter="Buyer" onclick="setFilter('Buyer',this)">Buyers</button>
+        <button class="filter-btn" data-filter="Dealer" onclick="setFilter('Dealer',this)">Dealers</button>
+        <button class="filter-btn" data-filter="Electronics" onclick="setFilter('Electronics',this)">Electronics</button>
+        <button class="filter-btn" data-filter="Cars" onclick="setFilter('Cars',this)">Cars</button>
+        <button class="filter-btn" data-filter="Bikes" onclick="setFilter('Bikes',this)">Bikes</button>
+        <button class="filter-btn" data-filter="Home" onclick="setFilter('Home',this)">Home</button>
+        <button class="filter-btn" data-filter="Other" onclick="setFilter('Other',this)">Other</button>
+      </div>
+
+      <div class="feed" id="feed"></div>
+    </section>
+
+    <!-- MESSAGES -->
+    <section class="page" id="messagesPage">
+      <div class="section-heading">
+        <div>
+          <h2>Messages</h2>
+          <p>Your conversations</p>
+        </div>
+      </div>
+      <div id="messageList" class="message-list"></div>
+      <div id="chatView" style="display:none"></div>
+    </section>
+
+    <!-- PROFILE -->
+    <section class="page" id="profilePage">
+      <div class="section-heading">
+        <div>
+          <h2>Profile</h2>
+          <p>Manage your account</p>
+        </div>
+      </div>
+
+      <div class="profile-card">
+        <div class="profile-avatar" id="profileAvatar">U</div>
+        <h2 id="profileName">Your Name</h2>
+        <p id="profileMeta">Buyer · Location not set</p>
+
+        <div class="profile-stats">
+          <div class="stat">
+            <strong id="myPostCount">0</strong>
+            <span>Posts</span>
+          </div>
+          <div class="stat">
+            <strong id="myInterestCount">0</strong>
+            <span>Interests</span>
+          </div>
+          <div class="stat">
+            <strong id="myMessageCount">0</strong>
+            <span>Chats</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="profile-actions">
+        <button onclick="editProfile()">Edit profile</button>
+        <button onclick="showPage('verification')">Dealer verification</button>
+        <button onclick="showMyPosts()">My posts</button>
+        <button onclick="resetDemoData()" style="color:var(--red)">Reset demo data</button>
+      </div>
+    </section>
+
+    <!-- VERIFICATION -->
+    <section class="page" id="verificationPage">
+      <div class="section-heading">
+        <div>
+          <h2>Dealer verification</h2>
+          <p>Request dealer access</p>
+        </div>
+      </div>
+
+      <div class="post-card">
+        <div class="info-panel">
+          Dealer accounts need verification before they can publish dealer offers. Submit your details for review.
+        </div>
+
+        <div id="verificationStatus"></div>
+
+        <form id="verificationForm">
+          <div class="form-group">
+            <label>Business name</label>
+            <input class="form-control" id="businessName" required placeholder="Your business name">
+          </div>
+
+          <div class="form-group">
+            <label>Business location</label>
+            <input class="form-control" id="businessLocation" required placeholder="City, State">
+          </div>
+
+          <div class="form-group">
+            <label>Business type</label>
+            <select class="form-control" id="businessType" required>
+              <option value="">Select business type</option>
+              <option>Electronics</option>
+              <option>Automobile</option>
+              <option>Furniture</option>
+              <option>Home appliances</option>
+              <option>Other</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Contact number</label>
+            <input class="form-control" id="businessPhone" type="tel" required placeholder="Your contact number">
+          </div>
+
+          <div class="form-group">
+            <label>Additional information</label>
+            <textarea class="form-control" id="businessInfo" placeholder="Tell us about your business"></textarea>
+          </div>
+
+          <button class="btn btn-primary" type="submit" style="width:100%">Submit verification request</button>
+        </form>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- BOTTOM NAV -->
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="navHome" onclick="showPage('home')">
+    <span class="nav-icon">⌂</span>
+    <span>Home</span>
+  </button>
+
+  <button class="nav-btn" id="navGroups" onclick="openGroupBuys()">
+    <span class="nav-icon">▦</span>
+    <span>Group Buys</span>
+  </button>
+
+  <button class="nav-btn create-nav" onclick="openPostModal()">
+    <span class="create-circle">+</span>
+    <span>Create Post</span>
+  </button>
+
+  <button class="nav-btn" id="navMessages" onclick="showPage('messages')">
+    <span class="nav-icon">▤</span>
+    <span>Messages</span>
+  </button>
+
+  <button class="nav-btn" id="navProfile" onclick="showPage('profile')">
+    <span class="nav-icon">◎</span>
+    <span>Profile</span>
+  </button>
+</nav>
+
+<!-- CREATE POST MODAL -->
+<div class="modal-overlay" id="postModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Create a post</h2>
+      <button class="close-btn" onclick="closeModal('postModal')">×</button>
+    </div>
+
+    <div class="form-group">
+      <label>Post type</label>
+      <div class="role-choice">
+        <button type="button" class="choice selected" id="buyerChoice" onclick="selectPostType('Buyer')">
+          <strong>Buyer request</strong>
+          <small>Find people with the same buying needs</small>
+        </button>
+        <button type="button" class="choice" id="dealerChoice" onclick="selectPostType('Dealer')">
+          <strong>Dealer offer</strong>
+          <small>Offer discounts to group buyers</small>
+        </button>
+      </div>
+    </div>
+
+    <form id="postForm">
+      <div class="form-group">
+        <label>Category</label>
+        <select class="form-control" id="postCategory" required>
+          <option value="">Select category</option>
+          <option>Electronics</option>
+          <option>Cars</option>
+          <option>Bikes</option>
+          <option>Home</option>
+          <option>Other</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Product / model name</label>
+        <input class="form-control" id="postProduct" required placeholder="e.g. Samsung Galaxy S Series">
+      </div>
+
+      <div class="form-group">
+        <label>Location</label>
+        <input class="form-control" id="postLocation" required placeholder="City, State">
+      </div>
+
+      <div class="form-group" id="quantityGroup">
+        <label>Required quantity</label>
+        <input class="form-control" id="postQuantity" type="number" min="1" value="1">
+      </div>
+
+      <div class="form-group">
+        <label id="priceLabel">Target price (₹)</label>
+        <input class="form-control" id="postPrice" type="number" min="0" placeholder="Enter amount">
+      </div>
+
+      <div class="form-group" id="tiersGroup" style="display:none">
+        <label>Discount tiers</label>
+        <textarea class="form-control" id="postTiers" placeholder="5 buyers: 3% discount&#10;10 buyers: 5% discount"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label>Details</label>
+        <textarea class="form-control" id="postDetails" placeholder="Add more information about your request or offer"></textarea>
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="width:100%">Publish post</button>
+    </form>
+  </div>
+</div>
+
+<!-- ROLE SETUP -->
+<div class="setup-screen" id="setupScreen">
+  <div class="setup-card">
+    <div class="brand">
+      <div class="brand-mark">C</div>
+      Collective
+    </div>
+    <h1>Welcome to Collective</h1>
+    <p>Choose how you want to use the platform.</p>
+
+    <button class="choice" onclick="chooseRole('buyer')">
+      <strong>I'm a buyer</strong>
+      <small>Find people who want to buy the same products and combine demand.</small>
+    </button>
+
+    <button class="choice" onclick="chooseRole('dealer')">
+      <strong>I'm a dealer</strong>
+      <small>Connect with group buyers and provide bulk offers.</small>
+    </button>
+  </div>
+</div>
+
+<!-- EDIT PROFILE MODAL -->
+<div class="modal-overlay" id="profileModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Edit profile</h2>
+      <button class="close-btn" onclick="closeModal('profileModal')">×</button>
+    </div>
+
+    <form id="profileForm">
+      <div class="form-group">
+        <label>Your name</label>
+        <input class="form-control" id="editName" required>
+      </div>
+      <div class="form-group">
+        <label>Your location</label>
+        <input class="form-control" id="editLocation" required>
+      </div>
+      <button class="btn btn-primary" style="width:100%" type="submit">Save changes</button>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = "collective_home_v4";
+
+const defaultData = {
+  role: "",
+  dealerApproved: false,
+  verificationRequest: null,
+  user: {
+    name: "New User",
+    location: ""
+  },
+  posts: [
+    {
+      id: 1,
+      type: "Buyer",
+      author: "Rahul Das",
+      category: "Electronics",
+      product: "iPhone 16 Pro",
+      price: 95000,
+      location: "Siliguri, West Bengal",
+      quantity: 5,
+      details: "Looking for people interested in purchasing the same model. Hoping to negotiate a better group price.",
+      tiers: "",
+      interested: 4,
+      joined: false,
+      created: Date.now() - 1000 * 60 * 25
+    },
+    {
+      id: 2,
+      type: "Dealer",
+      author: "Sharma Electronics",
+      category: "Electronics",
+      product: "Samsung Galaxy S Series",
+      price: 55000,
+      location: "Siliguri, West Bengal",
+      quantity: 1,
+      details: "Group discounts available on selected smartphone models. Contact us to discuss available offers.",
+      tiers: "5 buyers: 3% discount\n10 buyers: 5% discount\n20 buyers: 8% discount",
+      interested: 7,
+      joined: false,
+      verified: false,
+      created: Date.now() - 1000 * 60 * 60 * 2
+    },
+    {
+      id: 3,
+      type: "Buyer",
+      author: "Ananya Roy",
+      category: "Cars",
+      product: "Tata Nexon",
+      price: 950000,
+      location: "Jalpaiguri, West Bengal",
+      quantity: 3,
+      details: "Trying to connect with other buyers interested in the same car model to negotiate a better deal.",
+      tiers: "",
+      interested: 2,
+      joined: false,
+      created: Date.now() - 1000 * 60 * 60 * 5
+    }
+  ],
+  messages: []
+};
+
+let data = loadData();
+let currentFilter = "All";
+let postType = "Buyer";
+let activeChatId = null;
+let showingMyPosts = false;
+
+function loadData() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      return {
+        ...defaultData,
+        ...parsed,
+        user: { ...defaultData.user, ...(parsed.user || {}) },
+        posts: Array.isArray(parsed.posts) ? parsed.posts : defaultData.posts,
+        messages: Array.isArray(parsed.messages) ? parsed.messages : []
+      };
+    }
+  } catch (error) {
+    console.error("Could not load saved data", error);
+  }
+  return structuredClone(defaultData);
+}
+
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[char]);
+}
+
+function initials(name) {
+  return String(name || "U")
+    .trim()
+    .split(/\s+/)
+    .slice(0,2)
+    .map(word => word[0] || "")
+    .join("")
+    .toUpperCase();
+}
+
+function formatMoney(value) {
+  if (!value || Number(value) <= 0) return "Not specified";
+  return "₹" + Number(value).toLocaleString("en-IN");
+}
+
+function timeAgo(timestamp) {
+  const seconds = Math.floor((Date.now() - timestamp) / 1000);
+  if (seconds < 60) return "Just now";
+  if (seconds < 3600) return Math.floor(seconds / 60) + " min ago";
+  if (seconds < 86400) return Math.floor(seconds / 3600) + " hr ago";
+  return Math.floor(seconds / 86400) + " days ago";
+}
+
+function toast(message) {
+  const element = document.getElementById("toast");
+  element.textContent = message;
+  element.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => element.classList.remove("show"), 2500);
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove("show");
+}
+
+function openModal(id) {
+  document.getElementById(id).classList.add("show");
+}
+
+function chooseRole(role) {
+  data.role = role;
+  saveData();
+  document.getElementById("setupScreen").classList.remove("show");
+
+  if (role === "dealer" && !data.dealerApproved) {
+    showPage("verification");
+    toast("Submit a dealer verification request first");
+  } else {
+    showPage("home");
+  }
+}
+
+function openGroupBuys() {
+  window.location.href = "group-buys.html";
+}
+
+function showPage(page) {
+  const pages = ["home", "messages", "profile", "verification"];
+
+  pages.forEach(name => {
+    const section = document.getElementById(name + "Page");
+    if (section) section.classList.toggle("active", name === page);
+  });
+
+  document.querySelectorAll(".nav-btn").forEach(btn => btn.classList.remove("active"));
+
+  const activeNav = {
+    home: "navHome",
+    messages: "navMessages",
+    profile: "navProfile"
+  }[page];
+
+  if (activeNav) document.getElementById(activeNav).classList.add("active");
+
+  if (page === "home") {
+    showingMyPosts = false;
+    renderFeed();
+  }
+
+  if (page === "messages") renderMessages();
+  if (page === "profile") renderProfile();
+  if (page === "verification") renderVerification();
+
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/* FILTERS AND FEED */
+
+function setFilter(filter, button) {
+  currentFilter = filter;
+  showingMyPosts = false;
+
+  document.querySelectorAll(".filter-btn").forEach(item => item.classList.remove("active"));
+  button.classList.add("active");
+
+  renderFeed();
+}
+
+function renderFeed() {
+  const feed = document.getElementById("feed");
+  const query = document.getElementById("searchInput").value.trim().toLowerCase();
+
+  let posts = [...data.posts].sort((a,b) => b.created - a.created);
+
+  if (showingMyPosts) {
+    posts = posts.filter(post => post.author === data.user.name);
+  } else if (currentFilter === "Buyer" || currentFilter === "Dealer") {
+    posts = posts.filter(post => post.type === currentFilter);
+  } else if (currentFilter !== "All") {
+    posts = posts.filter(post => post.category === currentFilter);
+  }
+
+  if (query) {
+    posts = posts.filter(post => [
+      post.author,
+      post.category,
+      post.product,
+      post.location,
+      post.details
+    ].join(" ").toLowerCase().includes(query));
+  }
+
+  if (!posts.length) {
+    feed.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">⌕</div>
+        <h3>No posts found</h3>
+        <p>Try another search or create a new post.</p>
+      </div>`;
+    return;
+  }
+
+  feed.innerHTML = posts.map(post => createPostCard(post)).join("");
+}
+
+function createPostCard(post) {
+  const isDealer = post.type === "Dealer";
+  const isOwnPost = post.author === data.user.name;
+  const isJoined = Boolean(post.joined);
+  const verifiedBadge = isDealer && post.verified === true
+    ? `<span class="verified" title="Verified dealer">✓</span>`
+    : "";
+
+  return `
+    <article class="post-card">
+      <div class="post-top">
+        <div class="author">
+          <div class="author-avatar">${escapeHTML(initials(post.author))}</div>
+          <div>
+            <div class="author-name">
+              ${escapeHTML(post.author)}
+              ${verifiedBadge}
+            </div>
+            <div class="author-meta">${escapeHTML(timeAgo(post.created))}</div>
+          </div>
+        </div>
+        <span class="role-tag ${isDealer ? "dealer" : ""}">
+          ${isDealer ? "DEALER" : "BUYER"}
+        </span>
+      </div>
+
+      <div class="post-category">
+        ${escapeHTML(post.category)}
+        <span class="dot">•</span>
+        ${escapeHTML(post.location)}
+      </div>
+
+      <h3 class="post-title">${escapeHTML(post.product)}</h3>
+      <p class="post-description">${escapeHTML(post.details || "No additional details provided.")}</p>
+
+      <div class="post-info">
+        <div class="info-item">
+          <div class="info-label">${isDealer ? "Starting price" : "Target price"}</div>
+          <div class="info-value">${formatMoney(post.price)}</div>
+        </div>
+        <div class="info-item">
+          <div class="info-label">${isDealer ? "Offer type" : "Required quantity"}</div>
+          <div class="info-value">${isDealer ? "Group discount" : escapeHTML(post.quantity || 1) + " units"}</div>
+        </div>
+      </div>
+
+      ${isDealer && post.tiers ? `
+        <div class="discount-box">
+          <div class="discount-title">Available group discounts</div>
+          <div class="discount-text">${escapeHTML(post.tiers).replace(/\n/g,"<br>")}</div>
+        </div>` : ""}
+
+      <div class="post-bottom">
+        <span class="interest-count">${Number(post.interested) || 0} interested</span>
+        <div class="post-actions">
+          ${isOwnPost
+            ? `<button class="btn btn-light" onclick="deletePost(${post.id})">Delete</button>`
+            : `
+              <button class="btn btn-light" onclick="startConversation(${post.id})">Message</button>
+              <button class="btn ${isJoined ? "btn-light" : "btn-primary"}"
+                onclick="toggleInterest(${post.id})">
+                ${isJoined ? "Interested ✓" : "I'm interested"}
+              </button>`
+          }
+        </div>
+      </div>
+    </article>`;
+}
+
+/* CREATE POST */
+
+function openPostModal() {
+  if (!data.role) {
+    document.getElementById("setupScreen").classList.add("show");
+    return;
+  }
+
+  if (data.role === "dealer" && !data.dealerApproved) {
+    showPage("verification");
+    toast("Dealer verification is required");
+    return;
+  }
+
+  postType = data.role === "dealer" ? "Dealer" : "Buyer";
+  updatePostTypeUI();
+  openModal("postModal");
+}
+
+function selectPostType(type) {
+  if (type === "Dealer" && (!data.dealerApproved || data.role !== "dealer")) {
+    toast("Only approved dealer accounts can publish offers");
+    return;
+  }
+
+  if (type === "Buyer" && data.role !== "buyer") {
+    toast("Buyer posts require a buyer account");
+    return;
+  }
+
+  postType = type;
+  updatePostTypeUI();
+}
+
+function updatePostTypeUI() {
+  document.getElementById("buyerChoice").classList.toggle("selected", postType === "Buyer");
+  document.getElementById("dealerChoice").classList.toggle("selected", postType === "Dealer");
+
+  document.getElementById("quantityGroup").style.display = postType === "Buyer" ? "block" : "none";
+  document.getElementById("tiersGroup").style.display = postType === "Dealer" ? "block" : "none";
+
+  document.getElementById("priceLabel").textContent =
+    postType === "Buyer" ? "Target price (₹)" : "Starting price (₹)";
+}
+
+document.getElementById("postForm").addEventListener("submit", function(event) {
+  event.preventDefault();
+
+  if (postType === "Dealer" && (!data.dealerApproved || data.role !== "dealer")) {
+    toast("Dealer verification is required");
+    return;
+  }
+
+  const post = {
+    id: Date.now(),
+    type: postType,
+    author: data.user.name,
+    category: document.getElementById("postCategory").value,
+    product: document.getElementById("postProduct").value.trim(),
+    location: document.getElementById("postLocation").value.trim(),
+    price: Number(document.getElementById("postPrice").value) || 0,
+    quantity: Number(document.getElementById("postQuantity").value) || 1,
+    details: document.getElementById("postDetails").value.trim(),
+    tiers: postType === "Dealer" ? document.getElementById("postTiers").value.trim() : "",
+    interested: 0,
+    joined: false,
+    verified: false,
+    created: Date.now()
+  };
+
+  data.posts.push(post);
+  saveData();
+
+  this.reset();
+  closeModal("postModal");
+  currentFilter = "All";
+  document.querySelectorAll(".filter-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.filter === "All");
+  });
+
+  document.getElementById("searchInput").value = "";
+  showPage("home");
+  toast("Your post has been published");
+});
+
+/* INTEREST */
+
+function toggleInterest(id) {
+  const post = data.posts.find(item => item.id === id);
+  if (!post) return;
+
+  if (post.author === data.user.name) {
+    toast("You cannot join your own post");
+    return;
+  }
+
+  if (post.joined) {
+    post.joined = false;
+    post.interested = Math.max(0, (Number(post.interested) || 0) - 1);
+    toast("Interest removed");
+  } else {
+    post.joined = true;
+    post.interested = (Number(post.interested) || 0) + 1;
+    toast("Interest added");
+  }
+
+  saveData();
+  renderFeed();
+}
+
+function deletePost(id) {
+  if (!confirm("Delete this post?")) return;
+
+  data.posts = data.posts.filter(post => post.id !== id);
+  saveData();
+  renderFeed();
+  toast("Post deleted");
+}
+
+/* MESSAGES */
+
+function getConversation(postId) {
+  let conversation = data.messages.find(item => item.postId === postId);
+
+  if (!conversation) {
+    const post = data.posts.find(item => item.id === postId);
+    if (!post) return null;
+
+    conversation = {
+      id: Date.now(),
+      postId,
+      name: post.author,
+      product: post.product,
+      messages: []
+    };
+
+    data.messages.push(conversation);
+    saveData();
+  }
+
+  return conversation;
+}
+
+function startConversation(postId) {
+  const conversation = getConversation(postId);
+  if (!conversation) return;
+
+  activeChatId = conversation.id;
+  showPage("messages");
+  renderChat();
+}
+
+function renderMessages() {
+  const list = document.getElementById("messageList");
+  const chat = document.getElementById("chatView");
+
+  chat.style.display = "none";
+  list.style.display = "flex";
+
+  if (!data.messages.length) {
+    list.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">▤</div>
+        <h3>No conversations yet</h3>
+        <p>Start a conversation from a buyer request or dealer offer.</p>
+      </div>`;
+    return;
+  }
+
+  list.innerHTML = data.messages.map(conversation => {
+    const last = conversation.messages[conversation.messages.length - 1];
+
+    return `
+      <div class="message-item" onclick="openChat(${conversation.id})">
+        <div class="author-avatar">${escapeHTML(initials(conversation.name))}</div>
+        <div class="message-details">
+          <strong>${escapeHTML(conversation.name)}</strong>
+          <p>${escapeHTML(last ? last.text : conversation.product)}</p>
+        </div>
+        <span class="message-arrow">›</span>
+      </div>`;
+  }).join("");
+}
+
+function openChat(id) {
+  activeChatId = id;
+  renderChat();
+}
+
+function renderChat() {
+  const conversation = data.messages.find(item => item.id === activeChatId);
+  if (!conversation) return;
+
+  const list = document.getElementById("messageList");
+  const chat = document.getElementById("chatView");
+
+  list.style.display = "none";
+  chat.style.display = "block";
+
+  chat.innerHTML = `
+    <button class="btn btn-light" onclick="renderMessages()" style="margin-bottom:12px">← Back to messages</button>
+    <div class="chat-box">
+      <div class="chat-header">
+        ${escapeHTML(conversation.name)}
+        <div style="font-size:10px;color:var(--muted);font-weight:500;margin-top:4px">
+          ${escapeHTML(conversation.product)}
+        </div>
+      </div>
+      <div class="chat-messages" id="chatMessages">
+        ${conversation.messages.length ? conversation.messages.map(message => `
+          <div class="chat-bubble ${message.sender === "me" ? "mine" : ""}">
+            ${escapeHTML(message.text)}
+          </div>
+        `).join("") : `
+          <div style="font-size:11px;color:var(--muted);text-align:center;margin:auto">
+            Start the conversation
+          </div>`}
+      </div>
+      <form class="chat-compose" onsubmit="sendMessage(event)">
+        <input id="chatInput" placeholder="Write a message..." required autocomplete="off">
+        <button class="btn btn-primary" type="submit">Send</button>
+      </form>
+    </div>`;
+
+  const messages = document.getElementById("chatMessages");
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function sendMessage(event) {
+  event.preventDefault();
+
+  const input = document.getElementById("chatInput");
+  const text = input.value.trim();
+  if (!text) return;
+
+  const conversation = data.messages.find(item => item.id === activeChatId);
+  if (!conversation) return;
+
+  conversation.messages.push({
+    sender: "me",
+    text,
+    created: Date.now()
+  });
+
+  saveData();
+  renderChat();
+}
+
+/* PROFILE */
+
+function renderProfile() {
+  document.getElementById("profileName").textContent = data.user.name;
+  document.getElementById("profileAvatar").textContent = initials(data.user.name);
+  document.getElementById("headerAvatar").textContent = initials(data.user.name);
+  document.getElementById("profileMeta").textContent =
+    (data.role === "dealer" ? "Dealer" : "Buyer") + " · " + (data.user.location || "Location not set");
+
+  document.getElementById("headerLocation").textContent =
+    data.user.location || "Set location";
+
+  document.getElementById("myPostCount").textContent =
+    data.posts.filter(post => post.author === data.user.name).length;
+
+  document.getElementById("myInterestCount").textContent =
+    data.posts.filter(post => post.joined).length;
+
+  document.getElementById("myMessageCount").textContent = data.messages.length;
+}
+
+function editProfile() {
+  document.getElementById("editName").value = data.user.name;
+  document.getElementById("editLocation").value = data.user.location;
+  openModal("profileModal");
+}
+
+document.getElementById("profileForm").addEventListener("submit", function(event) {
+  event.preventDefault();
+
+  const oldName = data.user.name;
+  const newName = document.getElementById("editName").value.trim();
+
+  if (!newName) return;
+
+  data.user.name = newName;
+  data.user.location = document.getElementById("editLocation").value.trim();
+
+  data.posts.forEach(post => {
+    if (post.author === oldName) post.author = newName;
+  });
+
+  saveData();
+  closeModal("profileModal");
+  renderProfile();
+  renderFeed();
+  toast("Profile updated");
+});
+
+function showMyPosts() {
+  showingMyPosts = true;
+  currentFilter = "All";
+
+  document.querySelectorAll(".filter-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.filter === "All");
+  });
+
+  showPage("home");
+  showingMyPosts = true;
+  renderFeed();
+}
+
+/* DEALER VERIFICATION */
+
+function renderVerification() {
+  const status = document.getElementById("verificationStatus");
+  const form = document.getElementById("verificationForm");
+
+  if (data.dealerApproved) {
+    status.innerHTML = `
+      <div class="info-panel">
+        Your dealer account is approved. You can now publish dealer offers.
+      </div>`;
+    form.style.display = "none";
+    return;
+  }
+
+  if (data.verificationRequest) {
+    status.innerHTML = `
+      <div class="status-panel">
+        Verification request submitted. Your request is stored in this browser demo. It has not been sent to a platform administrator.
+      </div>`;
+    form.style.display = "none";
+    return;
+  }
+
+  status.innerHTML = "";
+  form.style.display = "block";
+}
+
+document.getElementById("verificationForm").addEventListener("submit", function(event) {
+  event.preventDefault();
+
+  data.verificationRequest = {
+    businessName: document.getElementById("businessName").value.trim(),
+    location: document.getElementById("businessLocation").value.trim(),
+    type: document.getElementById("businessType").value,
+    phone: document.getElementById("businessPhone").value.trim(),
+    info: document.getElementById("businessInfo").value.trim(),
+    created: Date.now()
+  };
+
+  saveData();
+  renderVerification();
+  toast("Request saved in this demo");
+});
+
+/* RESET */
+
+function resetDemoData() {
+  if (!confirm("Reset all locally saved demo data?")) return;
+
+  localStorage.removeItem(STORAGE_KEY);
+  location.reload();
+}
+
+/* INITIALIZATION */
+
+function initialize() {
+  document.getElementById("headerLocation").textContent =
+    data.user.location || "Set location";
+
+  document.getElementById("headerAvatar").textContent =
+    initials(data.user.name);
+
+  renderFeed();
+
+  if (!data.role) {
+    document.getElementById("setupScreen").classList.add("show");
+  } else if (data.role === "dealer" && !data.dealerApproved) {
+    showPage("verification");
+  }
+}
+
+document.querySelectorAll(".modal-overlay").forEach(overlay => {
+  overlay.addEventListener("click", event => {
+    if (event.target === overlay) overlay.classList.remove("show");
+  });
+});
+
+initialize();
+</script>
+
+</body>
+</html>
