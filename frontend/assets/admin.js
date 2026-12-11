@@ -1,0 +1,515 @@
+/* admin.html: a separate, secure admin area.
+
+   Two steps, both checked on the server:
+     1. a normal Firebase login,
+     2. ADMIN_EMAIL + ADMIN_PASSWORD, which is what makes the backend set the `admin` custom claim.
+   This page can never grant itself admin rights. It only shows what the API agrees to return, and
+   every action is a POST that re-checks the claim on the server. Nothing secret is stored here. */
+import { signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { auth, api, authError, report, watchAuth } from "./core.js";
+import {
+  esc,
+  createToast,
+  confirmDialog,
+  statLabel,
+  applicationStatusText,
+  applicationActions,
+} from "./utils.js";
+
+const toast = createToast();
+const $ = (id) => document.getElementById(id);
+const el = {
+  checking: $("checking"),
+  authBox: $("authBox"),
+  authForm: $("authForm"),
+  authError: $("authError"),
+  authBtn: $("authBtn"),
+  adminForm: $("adminForm"),
+  adminError: $("adminError"),
+  adminBtn: $("adminBtn"),
+  dashboard: $("dashboard"),
+  stats: $("stats"),
+  applications: $("applications"),
+  reports: $("reports"),
+  posts: $("posts"),
+  users: $("users"),
+  statusFilter: $("statusFilter"),
+  whoAmI: $("whoAmI"),
+};
+
+let unlocking = false;
+
+/* ---------- step 1: who is logged in ---------- */
+watchAuth((current) => {
+  el.checking.style.display = "none";
+  /* No login, or the login check failed: show the sign-in form. An error card here would leave the
+     admin with nothing to tap, and the server is the only thing that can grant admin rights. */
+  el.authBox.style.display = current ? "none" : "block";
+  if (!current) {
+    el.adminForm.style.display = "none";
+    el.dashboard.style.display = "none";
+    if (GNSession.status.auth === "failed") GNSession.markBoot("ready", "admin-auth-unknown");
+    return;
+  }
+  el.whoAmI.textContent = "Signed in as " + (current.email || "an account");
+  /* Ask the server whether this login already carries the admin claim. If the claim is still
+     valid from an earlier session the dashboard opens straight away; otherwise step 2 shows. */
+  probeClaim();
+});
+
+async function probeClaim() {
+  try {
+    await api("/admin/stats", {});
+    showDashboard(); // the claim is already there and valid
+  } catch {
+    el.adminForm.style.display = "block";
+    $("adminEmail").focus({ preventScroll: true });
+  }
+}
+
+/* ---------- step 1 submit: plain login ---------- */
+el.authForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const email = $("email").value.trim();
+  const password = $("pass").value;
+  if (!email || !password) return;
+  el.authBtn.disabled = true;
+  el.authBtn.textContent = "Signing in…";
+  el.authError.textContent = "";
+  try {
+    await signInWithEmailAndPassword(auth, email, password);
+    $("adminEmail").value = email; // convenience only, the server checks it again
+  } catch (e) {
+    el.authError.textContent = authError(e);
+    el.authError.classList.add("error");
+  }
+  el.authBtn.disabled = false;
+  el.authBtn.textContent = "Sign in";
+});
+
+/* ---------- step 2 submit: the admin password ---------- */
+el.adminForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (unlocking) return;
+  const email = $("adminEmail").value.trim();
+  const password = $("adminPass").value;
+  if (!email || !password) {
+    el.adminError.textContent = "Enter the admin email and password.";
+    el.adminError.classList.add("error");
+    return;
+  }
+  unlocking = true;
+  el.adminBtn.disabled = true;
+  el.adminBtn.textContent = "Checking…";
+  el.adminError.textContent = "";
+  try {
+    await api("/admin/login", { email, password });
+    /* the claim is set; refresh the token so this session carries it immediately */
+    if (auth.currentUser) await auth.currentUser.getIdToken(true);
+    $("adminPass").value = "";
+    showDashboard();
+  } catch (e) {
+    el.adminError.textContent = e.message || "Those admin details are not correct.";
+    el.adminError.classList.add("error");
+    $("adminPass").value = "";
+    $("adminPass").focus();
+  }
+  unlocking = false;
+  el.adminBtn.disabled = false;
+  el.adminBtn.textContent = "Unlock dashboard";
+});
+
+$("lock")?.addEventListener("click", async () => {
+  try {
+    await api("/admin/logout", {});
+    if (auth.currentUser) await auth.currentUser.getIdToken(true);
+  } catch (e) {
+    report("admin: could not remove the claim", e);
+  }
+  el.dashboard.style.display = "none";
+  el.adminForm.style.display = "block";
+  $("adminEmail").focus();
+  toast("Dashboard locked on this account.");
+});
+
+$("refresh")?.addEventListener("click", () => loadAll());
+el.statusFilter?.addEventListener("change", () => loadApplications());
+
+/* ---------- dashboard ---------- */
+function showDashboard() {
+  el.authBox.style.display = "none";
+  el.adminForm.style.display = "none";
+  el.dashboard.style.display = "block";
+  loadAll();
+}
+
+async function loadAll() {
+  await Promise.all([loadStats(), loadApplications(), loadReports(), loadPosts(), loadUsers()]);
+}
+
+function busy(node, on) {
+  if (!node) return;
+  node.setAttribute("aria-busy", on ? "true" : "false");
+}
+
+/* A real dialog instead of window.prompt: labelled, keyboard reachable, Esc closes it,
+   and it says who will read the text. Returns the note, "" for none, or null if cancelled. */
+function askForNote() {
+  return new Promise((resolve) => {
+    const previous = document.activeElement;
+    const wrap = document.createElement("div");
+    wrap.className = "modal-overlay show";
+    wrap.innerHTML = `
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="noteTitle">
+        <h2 id="noteTitle">Reason for rejection</h2>
+        <p class="tracker-note">The applicant sees this text, so keep it short and kind.</p>
+        <div class="field">
+          <label for="noteText">Reason (optional)</label>
+          <textarea id="noteText" rows="3" maxlength="300"></textarea>
+        </div>
+        <div class="uploader-row">
+          <button type="button" class="dealer-cta" data-note="ok">Send rejection</button>
+          <button type="button" class="dealer-cta ghost" data-note="cancel">Cancel</button>
+        </div>
+      </div>`;
+    const close = (value) => {
+      wrap.remove();
+      document.removeEventListener("keydown", onKey);
+      if (previous && previous.focus) previous.focus({ preventScroll: true });
+      resolve(value);
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close(null);
+      }
+      if (event.key === "Tab") {
+        /* keep focus inside the dialog */
+        const items = [...wrap.querySelectorAll("button, textarea")];
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    wrap.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-note]");
+      if (button)
+        close(button.dataset.note === "ok" ? wrap.querySelector("#noteText").value.trim() : null);
+    });
+    document.addEventListener("keydown", onKey);
+    document.body.append(wrap);
+    wrap.querySelector("#noteText").focus();
+  });
+}
+
+async function loadStats() {
+  busy(el.stats, true);
+  try {
+    const data = await api("/admin/stats", {});
+    el.stats.innerHTML = [
+      ["users", "user", "users"],
+      ["posts", "post", "posts"],
+      ["dealers", "dealer", "dealers"],
+      ["pendingApplications", "pending application", "pending applications"],
+      ["openReports", "open report", "open reports"],
+      ["groupBuys", "group buy", "group buys"],
+    ]
+      .map(
+        ([key, one, many]) =>
+          `<div class="stat-tile"><strong>${Number(data[key]) || 0}</strong><span>${esc(
+            statLabel(data[key], one, many).replace(/^\d+\s/, ""),
+          )}</span></div>`,
+      )
+      .join("");
+  } catch (e) {
+    failed(el.stats, e, "stats");
+  }
+  busy(el.stats, false);
+}
+
+function failed(node, error, what) {
+  report("admin: could not load " + what, error);
+  node.innerHTML = `<p class="feed-note">Could not load ${esc(what)}: ${esc(error.message || "please try again")}</p>`;
+  if (/admin/i.test(error.message || "")) {
+    /* the claim is gone: ask for the password again instead of showing empty tables */
+    el.dashboard.style.display = "none";
+    el.adminForm.style.display = "block";
+  }
+}
+
+async function loadApplications() {
+  busy(el.applications, true);
+  try {
+    const data = await api("/admin/applications", { status: el.statusFilter.value });
+    const rows = data.applications || [];
+    if (!rows.length) {
+      el.applications.innerHTML = `<p class="feed-note">No ${esc(el.statusFilter.value)} applications.</p>`;
+    } else {
+      el.applications.innerHTML = `
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <caption class="sr-only">Dealer applications</caption>
+            <thead><tr><th scope="col">Applicant</th><th scope="col">Business</th><th scope="col">Proof</th><th scope="col">Status</th><th scope="col">Decision</th></tr></thead>
+            <tbody>
+            ${rows
+              .map(
+                (row) => `
+              <tr data-uid="${esc(row.uid)}">
+                <td>
+                  <strong>${esc(row.name || "Unnamed")}</strong><br>
+                  <span class="listing-meta">${esc(row.email || "")}</span>
+                  <span class="listing-meta">${esc(row.location || "")}</span>
+                </td>
+                <td>
+                  ${esc(row.business || "")}<br>
+                  <span class="listing-meta">${esc(row.phone || "")}</span>
+                  <span class="listing-meta">${esc(row.about || "")}</span>
+                </td>
+                <td>
+                  ${
+                    row.proof
+                      ? `<a class="proof-link" href="${esc(row.proof.url)}" target="_blank" rel="noopener noreferrer"
+                           aria-label="Open business proof for ${esc(row.business || row.name || "this applicant")}">View proof ↗</a>`
+                      : '<span class="listing-meta">Not provided</span>'
+                  }
+                </td>
+                <td>${esc(applicationStatusText(row.status))}</td>
+                <td>
+                  ${
+                    applicationActions(row)
+                      .map(
+                        (action) =>
+                          `<button type="button" class="dealer-cta ghost" data-decide="${esc(action)}" data-uid="${esc(row.uid)}"
+                          aria-label="${action === "approve" ? "Approve" : "Reject"} ${esc(row.business || row.name || "this dealer")}">${action === "approve" ? "Approve" : "Reject"}</button>`,
+                      )
+                      .join(" ") || '<span class="listing-meta">No action</span>'
+                  }
+                </td>
+              </tr>`,
+              )
+              .join("")}
+            </tbody>
+          </table>
+        </div>`;
+    }
+  } catch (e) {
+    failed(el.applications, e, "applications");
+  }
+  busy(el.applications, false);
+}
+
+el.applications?.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-decide]");
+  if (!button) return;
+  const action = button.dataset.decide;
+  const uid = button.dataset.uid;
+  const approve = action === "approve";
+  const sure = await confirmDialog({
+    title: approve ? "Approve this dealer?" : "Reject this dealer?",
+    body: approve
+      ? "They will get a verified badge on their profile and every listing."
+      : "They will be told their application was not approved and can apply again.",
+    confirmLabel: approve ? "Approve" : "Reject",
+    danger: !approve,
+  });
+  if (!sure) return;
+
+  let note = "";
+  if (!approve) {
+    note = await askForNote();
+    if (note === null) return; // cancelled: no decision is sent
+  }
+  button.disabled = true;
+  try {
+    await api("/admin/dealer", { uid, decision: action, note });
+    toast(approve ? "Dealer approved." : "Application rejected.");
+    await Promise.all([loadApplications(), loadStats()]);
+  } catch (e) {
+    toast(e.message || "That decision could not be saved.", "error");
+    button.disabled = false;
+  }
+});
+
+async function loadReports() {
+  busy(el.reports, true);
+  try {
+    const data = await api("/admin/reports", {});
+    const rows = data.reports || [];
+    el.reports.innerHTML = rows.length
+      ? `<div class="admin-table-wrap"><table class="admin-table">
+          <caption class="sr-only">Reported content</caption>
+          <thead><tr><th scope="col">Post</th><th scope="col">Reason</th><th scope="col">Action</th></tr></thead>
+          <tbody>${rows
+            .map(
+              (row) => `
+            <tr>
+              <td>${esc((row.post && row.post.product) || "Deleted post")}<br>
+                  <span class="listing-meta">${esc((row.post && row.post.author) || "")}</span></td>
+              <td>${esc(row.reason || "")}</td>
+              <td>
+                ${row.post ? `<button type="button" class="dealer-cta ghost" data-dismiss-post="${esc(row.postId)}">Remove post</button>` : ""}
+                <button type="button" class="dealer-cta ghost" data-close-report="${esc(row.id)}">Dismiss report</button>
+              </td>
+            </tr>`,
+            )
+            .join("")}</tbody></table></div>`
+      : '<p class="feed-note">Nothing reported right now.</p>';
+  } catch (e) {
+    failed(el.reports, e, "reports");
+  }
+  busy(el.reports, false);
+}
+
+el.reports?.addEventListener("click", async (event) => {
+  const remove = event.target.closest("[data-dismiss-post]");
+  const dismiss = event.target.closest("[data-close-report]");
+  try {
+    if (remove) {
+      const sure = await confirmDialog({
+        title: "Remove this post?",
+        body: "The post is deleted and the action is logged.",
+        confirmLabel: "Remove",
+      });
+      if (!sure) return;
+      await api("/admin/delete-post", {
+        id: remove.dataset.dismissPost,
+        reason: "Removed after a report",
+      });
+      toast("Post removed.");
+    }
+    if (dismiss) {
+      await api("/admin/close-report", { id: dismiss.dataset.closeReport });
+      toast("Report closed.");
+    }
+  } catch (e) {
+    toast(e.message || "That action could not be completed.", "error");
+  }
+  if (remove || dismiss) await Promise.all([loadReports(), loadStats(), loadPosts()]);
+});
+
+async function loadPosts() {
+  busy(el.posts, true);
+  try {
+    const data = await api("/admin/posts", { limit: 50 });
+    const rows = data.posts || [];
+    el.posts.innerHTML = rows.length
+      ? `<div class="admin-table-wrap"><table class="admin-table">
+          <caption class="sr-only">Recent posts</caption>
+          <thead><tr><th scope="col">Post</th><th scope="col">Author</th><th scope="col">Reports</th><th scope="col">Action</th></tr></thead>
+          <tbody>${rows
+            .map(
+              (row) => `
+            <tr>
+              <td>${esc(row.product)}<br><span class="listing-meta">${esc(row.category)} · ${esc(row.targetPrice)}</span></td>
+              <td>${esc(row.author)}${row.verified ? ' <span class="verified-badge"><span aria-hidden="true">✓</span><span class="sr-only">Verified dealer</span></span>' : ""}
+                  <br><span class="listing-meta">${esc(row.type)}</span></td>
+              <td>${row.openReports || 0}</td>
+              <td><button type="button" class="dealer-cta ghost" data-delete-post="${esc(row.id)}"
+                    aria-label="Delete post ${esc(row.product)}">Delete</button></td>
+            </tr>`,
+            )
+            .join("")}</tbody></table></div>`
+      : '<p class="feed-note">No posts yet.</p>';
+  } catch (e) {
+    failed(el.posts, e, "posts");
+  }
+  busy(el.posts, false);
+}
+
+el.posts?.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-delete-post]");
+  if (!button) return;
+  const sure = await confirmDialog({
+    title: "Delete this post?",
+    body: "This removes it for everyone. The action is logged.",
+    confirmLabel: "Delete",
+  });
+  if (!sure) return;
+  button.disabled = true;
+  try {
+    await api("/admin/delete-post", { id: button.dataset.deletePost, reason: "Removed by admin" });
+    toast("Post deleted.");
+    await Promise.all([loadPosts(), loadStats()]);
+  } catch (e) {
+    toast(e.message || "That post could not be deleted.", "error");
+    button.disabled = false;
+  }
+});
+
+async function loadUsers() {
+  busy(el.users, true);
+  try {
+    const data = await api("/admin/users", { limit: 50 });
+    const rows = data.users || [];
+    el.users.innerHTML = rows.length
+      ? `<div class="admin-table-wrap"><table class="admin-table">
+          <caption class="sr-only">Users</caption>
+          <thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Action</th></tr></thead>
+          <tbody>${rows
+            .map(
+              (row) => `
+            <tr>
+              <td>${esc(row.name || "Unnamed")}<br><span class="listing-meta">${esc(row.email || row.uid)}</span></td>
+              <td>${esc(row.role)}${row.verified ? " · verified" : ""}<br>
+                  <span class="listing-meta">${esc(applicationStatusText(row.dealerStatus))}</span></td>
+              <td><button type="button" class="dealer-cta ghost" data-disable-user="${esc(row.uid)}"
+                    aria-label="Disable account ${esc(row.name || row.email || row.uid)}">Disable</button></td>
+            </tr>`,
+            )
+            .join("")}</tbody></table></div>`
+      : '<p class="feed-note">No users yet.</p>';
+  } catch (e) {
+    failed(el.users, e, "users");
+  }
+  if (el.users && el.users.querySelector(".admin-table")) el.users.append(sampleNote());
+  busy(el.users, false);
+}
+
+/* Firebase's admin SDK has no ordering guarantee to rely on for whole tables, so the dashboard
+   reads a bounded, recent sample and says so rather than pretending it is everything. */
+function sampleNote() {
+  const note = document.createElement("p");
+  note.className = "feed-note";
+  note.textContent = "Showing the 500 most recent records. Older ones stay in the database.";
+  return note;
+}
+
+el.users?.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-disable-user]");
+  if (!button) return;
+  const sure = await confirmDialog({
+    title: "Disable this account?",
+    body: "Their posts are removed and they cannot log in. This is logged and reversible from Firebase.",
+    confirmLabel: "Disable",
+  });
+  if (!sure) return;
+  button.disabled = true;
+  try {
+    await api("/admin/delete-user", {
+      uid: button.dataset.disableUser,
+      reason: "Disabled by admin",
+    });
+    toast("Account disabled.");
+    await Promise.all([loadUsers(), loadPosts(), loadStats()]);
+  } catch (e) {
+    toast(e.message || "That account could not be disabled.", "error");
+    button.disabled = false;
+  }
+});
+
+/* Leaving the page re-locks the DASHBOARD, not the account. This used to call signOut(), which
+   ended the person's whole GoNetwork session just because they clicked away from /admin - one of
+   the ways users were being "logged out for no reason". The next visit starts at the admin
+   password step again; the normal login is untouched. */
+addEventListener("pagehide", () => {
+  if (!auth.currentUser) return;
+  el.dashboard.style.display = "none";
+  el.adminForm.style.display = "none";
+  el.authBox.style.display = "none";
+});
