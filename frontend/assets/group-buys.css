@@ -170,7 +170,7 @@ button {
   background: var(--surface);
   border: 1px solid var(--soft);
   border-radius: var(--radius-lg);
-  \1: var(--space-6);
+  padding: var(--space-6);
   box-shadow: 0 5px 18px rgba(31, 76, 75, 0.055);
 }
 .card-top {
@@ -291,7 +291,7 @@ button {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   text-align: center;
-  \1: var(--space-8) 20px;
+  padding: var(--space-8) 20px;
 }
 .empty h3 {
   font-size: var(--text-md);
@@ -337,7 +337,7 @@ button {
   border-radius: var(--radius-lg);
   width: 100%;
   max-width: 420px;
-  \1: var(--space-6);
+  padding: var(--space-6);
   max-height: 92vh;
   overflow-y: auto;
 }

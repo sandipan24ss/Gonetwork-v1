@@ -531,7 +531,8 @@ function renderFeed() {
     feed.innerHTML = `
    <div class="empty-state">
     <h3>${nothingYet ? "No posts yet" : showingMyPosts && !query ? "You haven't posted yet" : "No posts found"}</h3>
-    <p>${nothingYet ? "New posts will show up here as soon as someone creates one." : showingMyPosts && !query ? "Tap Create Post to share what you want to buy." : "Try searching for another product or location."}</p>
+    <p>${nothingYet ? "Be the first to start a conversation. Share what you want to buy and connect with others nearby." : showingMyPosts && !query ? "Create your first post to let the community know what you're looking for." : "Try a different product, location or category."}</p>
+    ${nothingYet || (showingMyPosts && !query) ? '<a class="btn btn-main" href="post.html">Create a post</a>' : ""}
    </div>`;
     return;
   }
@@ -864,14 +865,12 @@ async function loadDealerStatus() {
   renderProfile();
 }
 
-/* ImgBB serves the original file by default. The cards only ever show a ~200px tile, so ask
-   for the thumbnail variant instead: "i.ibb.co/<id>/<name>.jpg" -> ".../thumbs/<name>.jpg" is
-   the same picture an order of magnitude smaller. Anything that does not match the pattern
-   (older hosts, other URLs) is passed through untouched, and the link still opens the original. */
+/* A feed tile is ~200px wide, but the stored link is the full upload (older ones can be several
+   MB each). Loading six of those per card made the whole page crawl. The tile asks an image
+   resizer for a small WebP copy instead (a few KB) and only falls back to the original if the
+   resizer is unreachable. The link on the tile still opens the full picture. */
 function thumbURL(url) {
-  const match = /^https?:\/\/i\.ibb\.co\/([A-Za-z0-9]+)\/(.+)$/.exec(url);
-  if (!match) return url;
-  return `https://i.ibb.co/${match[1]}/thumbs/${match[2]}`;
+  return "https://wsrv.nl/?url=" + encodeURIComponent(url) + "&w=400&h=300&fit=cover&output=webp&q=70";
 }
 
 /* One delegated pair of listeners for every product picture on the page: no inline handlers
@@ -882,7 +881,16 @@ addEventListener(
   "error",
   (event) => {
     const img = event.target;
-    if (img instanceof HTMLImageElement) img.closest(".post-image")?.classList.add("broken");
+    if (!(img instanceof HTMLImageElement)) return;
+    const tile = img.closest(".post-image");
+    if (!tile) return;
+    /* resizer down or blocked: show the original once, then give up with the neutral placeholder */
+    const full = img.dataset.full;
+    if (full && img.getAttribute("src") !== full) {
+      img.src = full;
+      return;
+    }
+    tile.classList.add("broken");
   },
   true, // image errors do not bubble
 );
@@ -897,19 +905,23 @@ addEventListener(
 
 /* Product pictures: one row of thumbnails, keyboard reachable, no layout shift.
    Links open in a new tab; the alt text says what the picture is, not "image". */
+const FEED_TILES = 3; // more than this would be a wall of pictures; the rest are one tap away
+
 function postImages(post) {
-  const images = Array.isArray(post.images) ? post.images.slice(0, 6) : [];
-  if (!images.length) return "";
+  const all = Array.isArray(post.images) ? post.images.slice(0, 6) : [];
+  if (!all.length) return "";
+  const shown = all.slice(0, FEED_TILES);
+  const extra = all.length - shown.length;
   return `<div class="post-images" role="list">
-    ${images
-      .map(
-        (url, index) =>
-          `<a class="post-image" role="listitem" href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer"
-             aria-label="Open product picture ${index + 1} of ${images.length} for ${escapeHTML(post.product || "this post")}">
-             <img src="${escapeHTML(thumbURL(url))}" alt="Product picture ${index + 1}" loading="lazy" decoding="async"
-                  width="320" height="240">
-           </a>`,
-      )
+    ${shown
+      .map((url, index) => {
+        const more = extra > 0 && index === shown.length - 1 ? `<span class="post-image-more">+${extra}</span>` : "";
+        return `<a class="post-image" role="listitem" href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer"
+             aria-label="Open product picture ${index + 1} of ${all.length} for ${escapeHTML(post.product || "this post")}">
+             <img src="${escapeHTML(thumbURL(url))}" data-full="${escapeHTML(url)}" alt="Product picture ${index + 1}"
+                  loading="lazy" decoding="async" fetchpriority="low" width="320" height="240">${more}
+           </a>`;
+      })
       .join("")}
   </div>`;
 }

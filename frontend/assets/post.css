@@ -46,7 +46,7 @@ header {
 main {
   width: 100%;
   max-width: 850px;
-  \1: var(--space-7) auto;
+  margin: var(--space-7) auto;
   padding: 0 25px 50px;
 }
 
@@ -255,6 +255,46 @@ fieldset {
   cursor: wait;
 }
 
+/* publish progress bar: pictures + posting, one percentage */
+.progress {
+  height: 8px;
+  margin: 0 0 14px;
+  border-radius: var(--radius-full);
+  background: var(--soft);
+  overflow: hidden;
+}
+.progress[hidden] {
+  display: none;
+}
+.progress > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--blue);
+  transition: width 0.2s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress > span {
+    transition: none;
+  }
+}
+
+/* long words and prices never push the form wider than the screen */
+main,
+.field,
+.row > * {
+  min-width: 0;
+}
+input,
+select,
+textarea {
+  max-width: 100%;
+}
+.publish {
+  min-height: 48px;
+}
+
 @media (max-width: 600px) {
   header {
     padding: 0 20px;
@@ -272,5 +312,31 @@ fieldset {
   .row {
     grid-template-columns: 1fr;
     gap: 0;
+  }
+
+  header {
+    height: 60px;
+    gap: 12px;
+  }
+  .heading {
+    margin-bottom: 24px;
+  }
+  .heading p {
+    font-size: var(--text-sm);
+  }
+  /* 16px stops iOS from zooming into the field when it is tapped */
+  input,
+  select,
+  textarea {
+    font-size: var(--text-md);
+    padding: 13px 14px;
+  }
+  label {
+    margin-bottom: 8px;
+    font-size: var(--text-sm);
+  }
+  .auth-box,
+  .checking {
+    padding: var(--space-5);
   }
 }

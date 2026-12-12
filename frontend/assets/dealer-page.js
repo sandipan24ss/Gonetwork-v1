@@ -60,6 +60,9 @@ const picker = createImagePicker({
   max: 6,
 });
 
+const PROFILE_TIMEOUT_MS = 8000;
+const STATUS_TRIES = 3; // the server can be asleep: try again before showing an error
+const STATUS_TIMEOUT_MS = 9000; // a cold server answers in a few seconds; longer means try again
 const LISTINGS_TIMEOUT_MS = 12000; // a one-shot read with no answer is not "still loading"
 let listingsTimer = null;
 let listingsAnswered = false;
@@ -100,36 +103,76 @@ watchAuth(async (current) => {
     return;
   }
   el.statusCard.style.display = "grid";
+  /* Until the server answers, say so. The card used to show its default "Not applied" here, which
+     looked like an answer and then sat there whenever the server was slow to wake up. */
+  /* Step 1 is always the status check, on its own. The application form and the dealer dashboard
+     stay hidden until the server has said which one this person should see. */
+  if (!dealerKnown) renderStatusLoading();
+  /* The profile only pre-fills a few boxes, so it must never hold the status check back. A one-shot
+     Firebase read with no answer used to leave the page stuck here for ever. */
+  loadProfile(current);
+  await loadStatus();
+});
+
+async function loadProfile(current) {
   try {
-    const snap = await get(ref(db, "users/" + current.uid));
+    const snap = await withTimeout(
+      get(ref(db, "users/" + current.uid)),
+      PROFILE_TIMEOUT_MS,
+      "The profile did not load in time.",
+    );
+    if (!user || user.uid !== current.uid) return;
     profile = snap.val() || {};
     prefill();
   } catch (e) {
     report("dealer: could not read the profile", e);
   }
-  await loadStatus();
-});
+}
 
+/* Fills only boxes the person has not typed in, so a late profile never overwrites their typing. */
 function prefill() {
-  if (profile.business) $("business").value = profile.business;
-  if (profile.phone) $("phone").value = profile.phone;
-  if (profile.location) {
-    $("location").value = profile.location;
-    $("listingLocation").value = profile.location;
-  }
+  const fill = (id, value) => {
+    const box = $(id);
+    if (value && box && !box.value) box.value = value;
+  };
+  fill("business", profile.business);
+  fill("phone", profile.phone);
+  fill("location", profile.location);
+  fill("listingLocation", profile.location);
 }
 
 /* ---------- status tracker ---------- */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/* Ask the server for the application status, trying again when it does not answer. Resolves to the
+   answer, or null once every try has failed or a newer request took over. */
+async function fetchDealer(mine) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= STATUS_TRIES; attempt += 1) {
+    try {
+      return await api("/dealer/me", {}, { timeoutMs: STATUS_TIMEOUT_MS });
+    } catch (e) {
+      lastError = e;
+      if (mine !== statusSeq) return null;
+      if (/log in first/i.test(e.message || "")) break; // retrying cannot fix a missing login
+      if (attempt < STATUS_TRIES) {
+        if (!dealerKnown) {
+          el.statusText.textContent = "Checking your application…";
+          el.statusNote.textContent = `The server is waking up. Trying again (${attempt + 1} of ${STATUS_TRIES})…`;
+        }
+        await sleep(600 * attempt);
+        if (mine !== statusSeq) return null;
+      }
+    }
+  }
+  report("dealer: could not read the application status", lastError);
+  if (mine === statusSeq) toast((lastError && lastError.message) || "Could not read your dealer status.", "error");
+  return null;
+}
+
 async function loadStatus() {
   const mine = ++statusSeq;
-  let fresh = null;
-  try {
-    fresh = await api("/dealer/me", {});
-  } catch (e) {
-    report("dealer: could not read the application status", e);
-    if (mine !== statusSeq) return;
-    toast(e.message || "Could not read your dealer status.", "error");
-  }
+  const fresh = await fetchDealer(mine);
   if (mine !== statusSeq) return; // a newer request is already running
   if (!fresh) {
     /* A FAILED read is not "no application". It used to be turned into status "none", which put
@@ -152,7 +195,18 @@ async function loadStatus() {
   }
 }
 
+function renderStatusLoading() {
+  el.statusCard.setAttribute("aria-busy", "true");
+  el.statusText.textContent = "Checking your application…";
+  el.statusDot.className = "tracker-dot loading";
+  el.statusNote.textContent = "This only takes a moment.";
+  el.applyForm.style.display = "none";
+  el.listingCard.style.display = "none";
+  el.statusActions.innerHTML = "";
+}
+
 function renderStatusUnknown() {
+  el.statusCard.setAttribute("aria-busy", "false");
   el.statusText.textContent = "We couldn't check your application";
   el.statusDot.className = "tracker-dot none";
   el.statusNote.textContent = "The server did not answer. Nothing has been lost; try again.";
@@ -163,11 +217,15 @@ function renderStatusUnknown() {
   button.type = "button";
   button.className = "dealer-cta ghost";
   button.textContent = "Try again";
-  button.addEventListener("click", () => loadStatus());
+  button.addEventListener("click", () => {
+    renderStatusLoading();
+    loadStatus();
+  });
   el.statusActions.append(button);
 }
 
 function renderStatus() {
+  el.statusCard.setAttribute("aria-busy", "false");
   const status = dealer.status || "none";
   el.statusText.textContent = applicationStatusText(status);
   el.statusDot.className = "tracker-dot " + status;
@@ -226,27 +284,30 @@ async function withdraw() {
   }
 }
 
-/* ---------- business proof upload ---------- */
-el.proofFile?.addEventListener("change", () => {
-  const file = el.proofFile.files && el.proofFile.files[0];
-  if (!file) return;
-  el.proofStatus.textContent = file.name;
-});
+/* ---------- business proof upload ----------
+   The picture starts uploading the moment it is chosen (the button stays as a retry), shows a
+   percentage, and the application cannot be sent while it is still on its way. */
+let proofBusy = false;
 
-$("proofUpload")?.addEventListener("click", async (event) => {
+async function uploadProof() {
   const file = el.proofFile.files && el.proofFile.files[0];
   if (!file) {
     el.proofStatus.textContent = "Choose a picture of your document first.";
     el.proofStatus.classList.add("error");
     return;
   }
-  const button = event.currentTarget;
+  if (proofBusy) return;
+  proofBusy = true;
+  const button = $("proofUpload");
   button.disabled = true;
+  proofUrl = "";
   el.proofStatus.classList.remove("error");
-  el.proofStatus.textContent = "Uploading…";
+  el.proofStatus.textContent = "Preparing…";
   try {
-    proofUrl = await uploadImage(file);
-    el.proofStatus.textContent = "Proof uploaded.";
+    proofUrl = await uploadImage(file, (pct) => {
+      el.proofStatus.textContent = pct >= 100 ? "Saving…" : `Uploading… ${pct}%`;
+    });
+    el.proofStatus.textContent = "Proof uploaded ✓";
     $("proofThumbs").innerHTML = `
       <li class="thumb">
         <img src="${esc(proofUrl)}" alt="Your uploaded business proof" loading="lazy" decoding="async">
@@ -256,8 +317,21 @@ $("proofUpload")?.addEventListener("click", async (event) => {
     el.proofStatus.textContent = e.message || "That document could not be uploaded.";
     el.proofStatus.classList.add("error");
   }
+  proofBusy = false;
   button.disabled = false;
+}
+
+el.proofFile?.addEventListener("change", () => {
+  const file = el.proofFile.files && el.proofFile.files[0];
+  $("proofThumbs").innerHTML = "";
+  proofUrl = "";
+  if (!file) {
+    el.proofStatus.textContent = "";
+    return;
+  }
+  uploadProof();
 });
+$("proofUpload")?.addEventListener("click", uploadProof);
 
 /* ---------- application submit ---------- */
 el.applyForm?.addEventListener("submit", async (event) => {
@@ -275,6 +349,10 @@ el.applyForm?.addEventListener("submit", async (event) => {
       el.applyError,
       "Fill in every field. About your business needs at least 10 characters.",
     );
+    return;
+  }
+  if (proofBusy) {
+    setError(el.applyError, "Your proof is still uploading. One moment…");
     return;
   }
   if (!body.proof) {
@@ -419,33 +497,37 @@ el.cancelEdit?.addEventListener("click", () => {
 el.listingForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (saving) return;
-  if (picker.isBusy()) {
-    setError(el.listingError, "Pictures are still uploading. One moment…");
-    return;
-  }
-  const body = {
+  const draft = {
     category: $("category").value,
     product: $("product").value.trim(),
     location: $("listingLocation").value.trim(),
     price: Number($("price").value),
     details: $("details").value.trim(),
-    type: "Dealer",
-    images: picker.urls(),
   };
   if (
-    !body.category ||
-    !body.product ||
-    !body.location ||
-    !(body.price > 0) ||
-    body.details.length < 10
+    !draft.category ||
+    !draft.product ||
+    !draft.location ||
+    !(draft.price > 0) ||
+    draft.details.length < 10
   ) {
     setError(el.listingError, "Fill in every field. Details need at least 10 characters.");
     return;
   }
   saving = true;
   el.publishBtn.disabled = true;
-  el.publishBtn.textContent = editingId ? "Saving…" : "Publishing…";
   setError(el.listingError, "");
+  /* pictures still on their way are waited for (with a live percentage), never refused */
+  if (picker.isBusy()) {
+    const tick = setInterval(() => {
+      el.publishBtn.textContent = `Uploading pictures… ${picker.progress()}%`;
+    }, 200);
+    el.publishBtn.textContent = `Uploading pictures… ${picker.progress()}%`;
+    await picker.whenIdle();
+    clearInterval(tick);
+  }
+  const body = { ...draft, type: "Dealer", images: picker.urls() };
+  el.publishBtn.textContent = editingId ? "Saving…" : "Publishing…";
   try {
     if (editingId) {
       await api("/post/edit", {

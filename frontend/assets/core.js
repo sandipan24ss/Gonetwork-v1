@@ -19,12 +19,9 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getDatabase,
-  get,
   goOffline,
   goOnline,
   onValue,
-  query,
-  limitToLast,
   ref,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 import { withTimeout, resumePlan, RESUME } from "./utils.js";
@@ -110,6 +107,12 @@ const CONNECTIVITY = { state: "unknown", everUp: false, down: [] };
 
 function noteConnectivity(connected) {
   const was = CONNECTIVITY.state;
+  try {
+    if (window.GNSession && window.GNSession.log)
+      window.GNSession.log("database socket: " + (connected ? "connected" : "not connected"));
+  } catch {
+    /* optional */
+  }
   if (connected) {
     CONNECTIVITY.state = "up";
     CONNECTIVITY.everUp = true;
@@ -135,13 +138,9 @@ function noteConnectivity(connected) {
   if (window.GNSession && window.GNSession.markDataDown) window.GNSession.markDataDown();
 }
 
-/* One probe immediately, then the live listener. The probe makes the very first answer count, so
-   a socket that is already dead when the page opens is recognised as down rather than being
-   mistaken for "still connecting" for ever. A failure here is not fatal: the listener below still
-   reports every transition it sees. */
-get(ref(db, ".info/connected"))
-  .then((snap) => noteConnectivity(snap.val() === true))
-  .catch((e) => report("core: could not read the connection state", e));
+/* The live .info/connected listener below supplies the initial state and every later
+   transition. Do not use a separate get(): it can be served from cache and is not a socket
+   health signal. */
 
 /* The subscription is held in a variable so it can be re-created: goOffline() cancels every
    listen, including this one, so a manual Reconnect used to leave the page blind to the very
@@ -162,6 +161,42 @@ function watchConnectivity() {
     (snap) => noteConnectivity(snap.val() === true),
     (e) => report("core: could not watch the database connection", e),
   );
+}
+
+/* goOnline() only starts reconnection; it does not mean the WebSocket is ready.
+   Wait for the live SDK signal before page-level refetches are allowed to run. */
+function waitForSocketConnected(timeoutMs = 8000) {
+  return new Promise((resolve) => {
+    let stop = null;
+    let timer = null;
+    let settled = false;
+    const finish = (connected) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (stop) stop();
+      resolve(connected);
+    };
+    timer = setTimeout(() => finish(false), timeoutMs);
+    stop = onValue(
+      ref(db, ".info/connected"),
+      (snap) => {
+        if (snap.val() === true) {
+          noteConnectivity(true);
+          finish(true);
+        }
+      },
+      (e) => {
+        report("core: could not confirm the rebuilt database connection", e);
+        finish(false);
+      },
+    );
+    /* Some test doubles (and unusual SDK wrappers) may invoke the initial value synchronously. */
+    if (settled && stop) {
+      stop();
+      stop = null;
+    }
+  });
 }
 
 watchConnectivity();
@@ -225,6 +260,11 @@ export function reconnectDatabase() {
          is not left in "connecting" while the new socket handshakes. */
       watchConnectivity();
       if (CONNECTIVITY.everUp) noteConnectivity(false); // the new socket is not up yet
+      const connected = await waitForSocketConnected();
+      if (!connected) {
+        report("core: database socket did not reconnect before the deadline");
+        return false;
+      }
       return true;
     } catch (e) {
       report("core: could not restart the database connection", e);
@@ -252,23 +292,19 @@ export function reconnectNow() {
 }
 
 /* ---------- coming back from a background tab ----------
-   THE BUG THIS EXISTS FOR: a phone sleeps, a laptop lid closes, Chrome freezes a background tab.
-   The Realtime Database socket dies while nobody is listening, and `.info/connected` can stay
-   "true" (the SDK believes the socket is fine until it tries to use it). Nothing above fires, so
-   the page keeps showing whatever it had - stale forever - and the user only sees it after
-   scrolling or tapping. The first load is always fine; it is the RETURN that is broken.
+   THE BUG THIS EXISTS FOR: a phone sleeps or Chrome freezes a background tab. The Realtime Database
+   WebSocket can stop delivering events while the SDK still temporarily reports its last state.
+   A normal Firebase get() is not a reliable health check here because the SDK may satisfy it from
+   its local cache when it cannot obtain a fresh server value.
 
-   So: when the tab becomes visible again (or the page is restored from the back/forward cache, or
-   the browser comes back online) we PROBE the socket with a real round trip, and only then tell the
-   pages. `.info/connected` is the SDK's opinion; an answered read is a fact.
+   On a meaningful resume, use an uncached HTTP REST read against the public posts node to prove the
+   database server answers. If it does not, explicitly rebuild the WebSocket and wait for the live
+   .info/connected signal before notifying page modules to refetch. This avoids both false-positive
+   cache probes and refetches racing the WebSocket handshake.
 
-   The probe reads REAL DATA, not a `.info/...` path. `.info` is answered by the SDK from its own
-   cache/estimate in some situations, so it can resolve on a socket that is already dead - which
-   would make the probe a second opinion instead of a test. `posts` is world-readable in the rules,
-   so `query(ref(db, "posts"), limitToLast(1))` is one cheap round trip that can only answer if the
-   server is really there. It uses the database's DEFAULT key ordering (no orderByChild), so it does
-   not need - and does not use - the `.indexOn: created` index the feed relies on. An empty database
-   still answers with null, which is a success: an answer is exactly what is being tested for. */
+   The shallow REST response contains keys only; posts is public-readable in the database rules.
+   No post content is downloaded by this health check.
+*/
 
 const PROBE_TIMEOUT_MS = 4000; // one round trip, then assume the socket is dead
 /* goOffline -> goOnline must not be the same tick: the SDK needs a moment to tear the socket down,
@@ -311,32 +347,40 @@ function sinceLastResume() {
   return lastDoneAt ? nowMs() - lastDoneAt : Infinity;
 }
 
-/* The probe. One real read with a deadline: if it does not answer, the socket is dead no matter
-   what `.info/connected` says, so the socket is rebuilt before any page is told to re-ask. */
+/* A REST read alone cannot prove the Realtime Database WebSocket is alive: HTTP may work
+   while the SDK's long-lived socket is stale. Firebase get() is also unsuitable because it may
+   fall back to local cache. Require BOTH an uncached server response and a fresh SDK socket
+   handshake: goOffline/goOnline deliberately resets the old socket, then .info/connected must
+   report true before this check succeeds. */
 export function checkConnection() {
   if (probing) return probing;
   probing = (async () => {
+    let serverResponded = false;
     try {
-      await withTimeout(
-        get(query(ref(db, "posts"), limitToLast(1))),
+      const response = await withTimeout(
+        fetch(`${firebaseConfig.databaseURL}/posts.json?shallow=true`, {
+          method: "GET",
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        }),
         PROBE_TIMEOUT_MS,
         "probe timeout",
       );
-      noteConnectivity(true);
-      return true;
+      if (!response.ok) throw new Error(`database probe returned HTTP ${response.status}`);
+      serverResponded = true;
     } catch (e) {
-      report("core: the database did not answer when the tab came back", e);
-      noteConnectivity(false); // the SDK's own "connected" was wrong: correct it
-      /* WAIT for the rebuild. This used to fire reconnectDatabase() and return at once, so the
-         very next probe ran while the socket was still offline (goOnline is 250 ms away) - it
-         could only fail, and its failure started a SECOND rebuild. Awaiting makes the order
-         deterministic: probe -> rebuild -> (the caller decides what to probe next). */
-      await reconnectDatabase();
-      return false;
-    } finally {
-      probing = null;
+      report("core: the database HTTP endpoint did not answer after a resume", e);
     }
-  })();
+    /* Always rebuild the socket, even when HTTP succeeds: HTTP success cannot prove that the
+       existing WebSocket is still usable after the browser froze this tab. */
+    const socketConnected = await reconnectDatabase();
+    if (!socketConnected) {
+      report("core: the database WebSocket did not reconnect after a resume");
+    }
+    return serverResponded && socketConnected;
+  })().finally(() => {
+    probing = null;
+  });
   return probing;
 }
 
@@ -583,7 +627,7 @@ function noteVisibility() {
     if (document.visibilityState === "hidden") {
       markHidden();
     } else if (document.visibilityState === "visible") {
-      maybeResume("visible");
+      return maybeResume("visible");
     }
   } catch (e) {
     report("core: could not read the tab visibility", e);
@@ -621,7 +665,7 @@ function noteRestore(why) {
   /* the absence is unknown: this is either a bfcache restore or a wake from the freezer */
   if (!hiddenAt) hiddenAt = nowMs();
   pendingRestore = true;
-  maybeResume(why);
+  return maybeResume(why);
 }
 
 try {
@@ -749,6 +793,10 @@ export async function api(path, body, options = {}) {
      talks to the image host and no extra origin is needed in the Content-Security-Policy. */
   const raw = options.rawBody;
   const url = API_BASE.replace(/\/+$/, "") + "/api" + path;
+  /* fetch() cannot report upload progress, so a picture upload that wants a percentage goes
+     through XMLHttpRequest. Same URL, same headers, same token: only the transport differs. */
+  if (raw && typeof options.onProgress === "function" && typeof XMLHttpRequest === "function")
+    return uploadWithProgress(url, raw, token, options);
   let res;
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   const abortTimer = controller
@@ -776,6 +824,36 @@ export async function api(path, body, options = {}) {
   clearTimeout(abortTimer);
   if (!res.ok) throw new Error(data.detail || "Something went wrong. Please try again.");
   return data;
+}
+
+/* One POST of raw bytes with a 0-100 progress callback. Resolves to the parsed JSON, rejects with
+   the same friendly messages api() uses. */
+function uploadWithProgress(url, raw, token, options) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.setRequestHeader("Content-Type", raw.type || "application/octet-stream");
+    xhr.setRequestHeader("Authorization", "Bearer " + token);
+    xhr.timeout = options.timeoutMs || 60000;
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0)
+        options.onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+    };
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        data = {};
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+      else reject(new Error(data.detail || "Something went wrong. Please try again."));
+    };
+    xhr.onerror = () => reject(new Error("Can't reach the server. Check your internet and try again."));
+    xhr.ontimeout = () => reject(new Error("The server took too long to answer. Please try again."));
+    xhr.onabort = () => reject(new Error("The upload was cancelled."));
+    xhr.send(raw);
+  });
 }
 
 export const authMessages = {
@@ -813,4 +891,10 @@ export const authError = (e) =>
    Keeps the console useful (context + error) instead of a bare console.error. */
 export function report(where, error) {
   console.error("[gonetwork] " + where, error);
+  try {
+    if (window.GNSession && window.GNSession.log)
+      window.GNSession.log(where + (error && error.message ? " - " + error.message : ""));
+  } catch {
+    /* the flight recorder is optional */
+  }
 }

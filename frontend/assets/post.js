@@ -84,21 +84,24 @@ form.addEventListener("submit", async function (event) {
     setStatus("Please fill in all required fields.", true);
     return;
   }
-  if (picker.isBusy()) {
-    setStatus("Pictures are still uploading. One moment…", true);
-    return;
-  }
-
   publishing = true;
   fields.disabled = true; // lock the form (your text stays in the boxes)
-  publishBtn.innerHTML = '<span class="spin"></span>Publishing…';
-  setStatus("Publishing your post…");
+  setStatus("");
+  startProgress();
   const slowTimer = setTimeout(
     () => setStatus("Still working… the server may be waking up, please wait a few seconds."),
-    4000,
+    8000,
   );
 
   try {
+    /* pictures still travelling are waited for, not refused: nothing the person picked is lost */
+    if (picker.isBusy()) {
+      progressPhase = "pictures";
+      setStatus("Finishing your picture uploads…");
+      await picker.whenIdle();
+      setStatus("");
+    }
+    progressPhase = "publishing";
     const selling = document.getElementById("listingType").value === "dealer";
     await api("/post/create", {
       category,
@@ -110,29 +113,85 @@ form.addEventListener("submit", async function (event) {
       images: picker.urls(),
     });
     clearTimeout(slowTimer);
+    finishProgress();
     publishBtn.classList.add("done");
-    publishBtn.textContent = "✓ Published";
+    publishBtn.textContent = "✓ Published · 100%";
     setStatus("Your post is live. Taking you home…");
     setTimeout(() => {
       window.location.href = "home.html";
     }, 700);
   } catch (error) {
     clearTimeout(slowTimer);
+    stopProgress();
     report("post: publish failed", error);
     setStatus(error.message || "Could not publish your post. Please try again.", true);
-    resetForm();
+    resetForm(true); // the pictures already uploaded are fine: keep them for the retry
   }
 });
+
+/* ---------- publish progress: one bar and a percentage for pictures + posting ----------
+   The picture part is real (bytes sent). The posting part is one short request with no byte
+   count, so it eases toward 95% and jumps to 100% only when the server has answered. */
+const progressBox = document.getElementById("postProgress");
+const progressFill = progressBox ? progressBox.querySelector("span") : null;
+let progressTimer = null;
+let progressPhase = "publishing";
+let progressValue = 0;
+
+function drawProgress(value) {
+  progressValue = Math.max(progressValue, Math.min(100, Math.round(value)));
+  if (progressBox) {
+    progressBox.hidden = false;
+    progressBox.setAttribute("aria-valuenow", String(progressValue));
+  }
+  if (progressFill) progressFill.style.width = progressValue + "%";
+  if (publishBtn && !publishBtn.classList.contains("done"))
+    publishBtn.innerHTML = `<span class="spin"></span>${
+      progressPhase === "pictures" ? "Uploading pictures" : "Publishing"
+    }… ${progressValue}%`;
+}
+function startProgress() {
+  progressValue = 0;
+  progressPhase = picker.isBusy() ? "pictures" : "publishing";
+  drawProgress(3);
+  clearInterval(progressTimer);
+  progressTimer = setInterval(() => {
+    if (progressPhase === "pictures") {
+      drawProgress(picker.progress() * 0.5); // pictures are the first half of the bar
+    } else {
+      const floor = Math.max(progressValue, picker.urls().length || picker.isBusy() ? 50 : 5);
+      drawProgress(floor + (95 - floor) * 0.08);
+    }
+  }, 150);
+}
+function stopProgress() {
+  clearInterval(progressTimer);
+  progressTimer = null;
+  progressValue = 0;
+  if (progressBox) {
+    progressBox.hidden = true;
+    progressBox.setAttribute("aria-valuenow", "0");
+  }
+  if (progressFill) progressFill.style.width = "0%";
+}
+function finishProgress() {
+  clearInterval(progressTimer);
+  progressTimer = null;
+  progressValue = 100;
+  if (progressBox) progressBox.setAttribute("aria-valuenow", "100");
+  if (progressFill) progressFill.style.width = "100%";
+}
 
 function setStatus(text, isError) {
   statusLine.textContent = text;
   statusLine.classList.toggle("error", !!isError);
   statusLine.setAttribute("role", isError ? "alert" : "status");
 }
-function resetForm() {
+function resetForm(keepPictures) {
   publishing = false;
   fields.disabled = false;
-  picker.clear(); // a failed post keeps its text, but a half-uploaded picture cannot linger
+  stopProgress();
+  if (!keepPictures) picker.clear();
   publishBtn.classList.remove("done");
   publishBtn.textContent = "Publish Post";
 }

@@ -64,11 +64,20 @@ body.sheet-open .sheet {
 }
 .motion-toggle {
   position: fixed;
+  top: 14px;
   right: 14px;
-  bottom: 14px;
+  bottom: auto;
   z-index: var(--z-header);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: max-content;
+  height: 44px;
   min-height: 44px;
-  padding: var(--space-3) 16px;
+  max-height: 44px;
+  max-width: calc(100vw - 28px);
+  padding: 0 12px;
   border-radius: var(--radius-full);
   border: 1px solid var(--teal-wash);
   background: var(--teal);
@@ -77,6 +86,8 @@ body.sheet-open .sheet {
     600 13px Inter,
     system-ui,
     sans-serif;
+  line-height: var(--leading-none);
+  white-space: nowrap;
   cursor: pointer;
 }
 .motion-off *,
@@ -136,7 +147,7 @@ a.nav-btn {
   background: var(--surface);
   border: 1px solid var(--soft);
   border-radius: var(--radius-lg);
-  \1: var(--space-6);
+  padding: var(--space-6);
 }
 .skel-stack {
   display: flex;
@@ -317,34 +328,62 @@ body:has(> .net-banner:not(:empty)) {
 /* product pictures in the feed */
 .post-images {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: var(--space-3) 0 2px;
 }
 .post-image {
+  position: relative;
   display: block;
   aspect-ratio: 4 / 3;
   border-radius: var(--radius-md);
   overflow: hidden;
-  background: var(--soft);
-  border: 1px solid var(--line);
+  /* a visible, gently pulsing tile while the picture travels: the frame is never invisible */
+  background: linear-gradient(100deg, #e4edf0 30%, #f1f6f7 50%, #e4edf0 70%) 0 0 / 200% 100%;
+  animation: post-image-wait 1.4s linear infinite;
+  border: 1px solid var(--line-strong);
+}
+@keyframes post-image-wait {
+  to {
+    background-position: -200% 0;
+  }
+}
+.post-image.loaded,
+.post-image.broken {
+  animation: none; /* the shimmer only runs while a picture is still travelling */
+}
+.post-image-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(12, 26, 32, 0.5);
+  color: #fff;
+  font: 800 20px/1 Inter, system-ui, sans-serif;
 }
 .post-image img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  /* fade in once decoded; the grey tile underneath doubles as the loading state */
-  opacity: 0;
-  transition: opacity 0.18s ease-out;
+  /* The picture is visible by default. It used to start at opacity 0 and wait for a "loaded"
+     class from JavaScript; whenever that class did not arrive (cached image, a missed load
+     event) the frame showed and the picture never did. Now the grey tile is the loading state
+     and a decoded picture simply fades over it. */
+  animation: post-image-in 0.2s ease-out;
 }
-.post-image.loaded img {
-  opacity: 1;
+@keyframes post-image-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
+  .post-image,
   .post-image img {
-    transition: none;
-    opacity: 1;
+    animation: none;
   }
 }
 /* a picture that fails to load shows a neutral tile instead of a broken-image icon */
@@ -414,6 +453,37 @@ body:has(> .net-banner:not(:empty)) {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+.thumb.pending img {
+  opacity: 0.55;
+}
+.thumb-progress {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  background: rgba(12, 26, 32, 0.35);
+  color: #fff;
+  font: 700 12px/1.2 Inter, system-ui, sans-serif;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.thumb-bar {
+  display: block;
+  width: 100%;
+  height: 5px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+}
+.thumb-bar > span {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transition: width 0.15s linear;
 }
 .thumb-x {
   position: absolute;

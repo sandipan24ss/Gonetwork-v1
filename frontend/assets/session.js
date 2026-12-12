@@ -28,6 +28,162 @@
 
   var waiting = []; // per-page callbacks that want to know when auth resolves
 
+  /* ---------- a flight recorder ----------
+     "It doesn't work after I come back to the tab" cannot be diagnosed from a description: the
+     cause is in the sequence (hidden -> frozen -> shown -> what did auth / the database say?).
+     Every page keeps the last 80 events here. The error card prints them, and ?debug=1 shows them
+     live, so one screenshot says which step stalled. Nothing is sent anywhere. */
+  var t0 = Date.now();
+  var logBuf = [];
+  var LOG_KEY = "gn:log";
+  var previousLog = "";
+  try {
+    previousLog = localStorage.getItem(LOG_KEY) || "";
+  } catch (e) {
+    /* private mode */
+  }
+  function log(msg) {
+    try {
+      var text = typeof msg === "string" ? msg : String(msg && msg.message ? msg.message : msg);
+      var stamp = new Date().toTimeString().slice(0, 8);
+      logBuf.push(stamp + " +" + ((Date.now() - t0) / 1000).toFixed(0) + "s  " + text.slice(0, 160));
+      if (logBuf.length > 80) logBuf.shift();
+      /* kept across a reload: the page that got stuck is usually reloaded before anyone can look */
+      try {
+        localStorage.setItem(LOG_KEY, logBuf.slice(-40).join("\n"));
+      } catch (e) {
+        /* storage full or blocked */
+      }
+    } catch (e) {
+      /* logging must never break a page */
+    }
+  }
+  function dump() {
+    var s = status;
+    return (
+      "page=" + s.page + " auth=" + s.auth + " boot=" + document.documentElement.getAttribute("data-boot") +
+      " conn=" + document.documentElement.getAttribute("data-conn") + " online=" + navigator.onLine +
+      " vis=" + document.visibilityState + "\nua=" + navigator.userAgent + "\n\n" + logBuf.join("\n") +
+      (previousLog ? "\n\n--- the previous load of this page ---\n" + previousLog : "")
+    );
+  }
+  log("page start " + location.pathname);
+  document.addEventListener("visibilitychange", function () {
+    log("visibility: " + document.visibilityState);
+  });
+  window.addEventListener("pageshow", function (e) {
+    log("pageshow persisted=" + !!(e && e.persisted));
+  });
+  window.addEventListener("pagehide", function () {
+    log("pagehide");
+  });
+  window.addEventListener("online", function () {
+    log("browser online");
+  });
+  window.addEventListener("offline", function () {
+    log("browser offline");
+  });
+  document.addEventListener("resume", function () {
+    log("lifecycle: resume");
+  });
+  document.addEventListener("freeze", function () {
+    log("lifecycle: freeze");
+  });
+  window.addEventListener("error", function (e) {
+    log("ERROR " + (e && e.message ? e.message : "script/resource failed") + (e && e.filename ? " @" + e.filename.split("/").pop() + ":" + e.lineno : ""));
+  }, true);
+  var panelOn = false;
+  function showPanel() {
+    if (panelOn || !document.body) return;
+    panelOn = true;
+    {
+      var box = document.createElement("pre");
+      box.style.cssText =
+        "position:fixed;left:0;right:0;bottom:0;max-height:40vh;overflow:auto;margin:0;padding:6px;font:11px/1.35 monospace;background:#000c;color:#9f9;z-index:99999;white-space:pre-wrap";
+      document.body.appendChild(box);
+      setInterval(function () {
+        box.textContent = dump();
+        box.scrollTop = box.scrollHeight;
+      }, 1000);
+    }
+  }
+  if (/[?&]debug=1/.test(location.search))
+    document.addEventListener("DOMContentLoaded", showPanel);
+  /* No reload needed: tap the empty space in the top bar 5 times quickly on a stuck page to open the log. */
+  var taps = [];
+  document.addEventListener("click", function (e) {
+    /* only the empty part of the bar counts: the logo and the avatar are links and must still work */
+    var bar = e.target && e.target.tagName === "HEADER" ? e.target : null;
+    if (!bar) return;
+    var now = Date.now();
+    taps.push(now);
+    taps = taps.filter(function (t) {
+      return now - t < 2500;
+    });
+    if (taps.length >= 5) showPanel();
+  });
+
+  /* ---------- stuck detector ----------
+     The failure is "the page is on screen but still showing loading placeholders". Whatever the
+     cause underneath (dead socket, hung login, a promise that never settled), the visible symptom is
+     the same, so it is watched for directly:
+       15 s stuck while the tab is visible -> rebuild the database socket and re-check the login;
+       30 s stuck                           -> reload the page (at most once every 3 minutes);
+       still stuck after that               -> the error card with the log. */
+  var stuckSince = 0;
+  var stage = 0;
+  function loadingShown() {
+    return !!document.querySelector('.skel-card, .skel-stack, #feed[aria-busy="true"], .loader-overlay:not([hidden])');
+  }
+  setInterval(function () {
+    if (document.visibilityState !== "visible" || navigator.onLine === false) {
+      stuckSince = 0;
+      stage = 0;
+      return;
+    }
+    if (!loadingShown()) {
+      stuckSince = 0;
+      stage = 0;
+      return;
+    }
+    if (!stuckSince) stuckSince = Date.now();
+    var age = Date.now() - stuckSince;
+    if (stage === 0 && age > 15000) {
+      stage = 1;
+      log("stuck 15s on a loading state: rebuilding the database connection");
+      try {
+        if (typeof window.GNReconnect === "function") window.GNReconnect();
+      } catch (e) {
+        log("reconnect failed: " + e);
+      }
+    } else if (stage === 1 && age > 30000) {
+      stage = 2;
+      var key = "gn:stuckreload";
+      var last = 0;
+      try {
+        last = Number(sessionStorage.getItem(key) || 0);
+      } catch (e) {
+        /* ignore */
+      }
+      if (!last || Date.now() - last > 3 * 60 * 1000) {
+        try {
+          sessionStorage.setItem(key, String(Date.now()));
+        } catch (e) {
+          /* ignore */
+        }
+        log("stuck 30s: reloading the page");
+        location.reload();
+      } else {
+        log("stuck 30s again right after a reload: showing the details card");
+        showError(
+          "This page is stuck loading",
+          "It did not finish loading even after a reload. The details below show which step stopped.",
+        );
+        showPanel();
+      }
+    }
+  }, 3000);
+
   /* The panel is created lazily, so it may not exist yet when the header needs to change. */
   function panelIsShown() {
     var panel = document.getElementById("bootError");
@@ -202,6 +358,16 @@
         location.reload(); // only reached if nothing handled the event
       }, 400);
     });
+    var more = document.createElement("details");
+    more.className = "boot-details";
+    var sum = document.createElement("summary");
+    sum.textContent = "Technical details (send a screenshot of this)";
+    var pre = document.createElement("pre");
+    pre.style.cssText = "white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto";
+    pre.textContent = dump();
+    more.appendChild(sum);
+    more.appendChild(pre);
+    el.appendChild(more);
     el.hidden = false;
     markBoot("error", title);
     /* A frozen page must still be navigable: hide the skeletons so the message is not buried. */
@@ -267,6 +433,7 @@
       var last = Number(sessionStorage.getItem(key) || 0);
       if (last && Date.now() - last < 5 * 60 * 1000) return false; // already tried recently
       sessionStorage.setItem(key, String(Date.now()));
+      log("auto-heal: clearing saved files and reloading once");
       window.dispatchEvent(new Event("gn:hard-reload"));
       setTimeout(function () {
         location.reload(); // only reached if nothing handled the event
@@ -285,6 +452,7 @@
        that for them, ONCE: drop this site's saved copies and reload. A flag in sessionStorage stops
        it ever looping, and a page that really cannot load (blocked CDN, no network) still ends on
        the visible card below after that one retry. */
+    log("watchdog fired: page did not finish booting");
     if (autoHeal()) return;
     updateHeader();
     markDeadControls();
@@ -320,6 +488,7 @@
   }
 
   function setAuth(state) {
+    log("auth answered: " + state);
     status.auth = state;
     /* the page knows who it is talking to: the "did this page boot?" watchdog stands down */
     if (state === "signed-in" || state === "guest") {
@@ -350,6 +519,7 @@
     var timer = setTimeout(function () {
       if (status.data[name] !== "pending") return;
       status.data[name] = "failed";
+      log("data timeout: " + name);
       try {
         if (observer && observer.stop) observer.stop();
         if (onTimeout) onTimeout();
@@ -372,6 +542,8 @@
   try {
     window.GNSession = {
       status: status,
+      log: log,
+      dump: dump,
       onAuth: onAuth,
       setAuth: setAuth,
       watchData: watchData,
@@ -401,6 +573,7 @@
     var reason = event && event.reason;
     var message = reason && (reason.message || String(reason));
     /* the Firebase SDK reports a broken database connection this way */
+    log("unhandled rejection: " + message);
     if (message && /permission_denied|network|unavailable|timeout/i.test(message)) {
       status.data.database = "failed";
     }

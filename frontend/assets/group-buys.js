@@ -378,9 +378,11 @@ function render() {
       (none ? "No group buys yet" : "Nothing found") +
       "</h3><p>" +
       (none
-        ? "Be the first. Tap Start a group and invite buyers who want the same thing."
-        : "Try another search or filter.") +
-      "</p></div>";
+        ? "Start a group buy, set a target price and bring together people nearby who want the same product."
+        : "Try another search or filter, or switch back to All to explore every group.") +
+      "</p>" +
+      (none ? '<button type="button" class="btn btn-main" data-action="openCreate">Start a group</button>' : "") +
+      "</div>";
     return;
   }
   feed.innerHTML = list.map(card).join("") + loadMoreControl(list.length);
