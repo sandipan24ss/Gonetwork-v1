@@ -278,6 +278,17 @@ test("the login persistence is explicit, so the session survives on every browse
   );
 });
 
+test("the login is never stored in IndexedDB, which can hang and freeze the page on 'Checking'", () => {
+  const core = readFileSync(join(root, "assets", "core.js"), "utf8");
+  assert.match(core, /initializeAuth\(app, \{/, "auth must be created with an explicit store");
+  assert.doesNotMatch(
+    core.replace(/\/\*[\s\S]*?\*\//g, ""),
+    /indexedDBLocalPersistence/,
+    "IndexedDB must not be in the persistence list",
+  );
+  assert.match(core, /AbortController/, "backend calls need a deadline");
+});
+
 test("clearing saved files never wipes the keys Firebase needs", () => {
   const offline = readFileSync(join(root, "assets", "offline.js"), "utf8");
   const code = offline.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
@@ -289,4 +300,362 @@ test("leaving the admin page locks the dashboard, it does not sign the user out"
   const admin = readFileSync(join(root, "assets", "admin.js"), "utf8");
   const pagehide = admin.slice(admin.indexOf('addEventListener("pagehide"'));
   assert.doesNotMatch(pagehide.slice(0, 400), /signOut\(/, "pagehide must not end the session");
+});
+
+/* ---------- the design system stays a system ---------- */
+
+test("every page loads the token file before any other stylesheet", () => {
+  for (const page of readdirSync(root).filter((f) => f.endsWith(".html"))) {
+    const html = readFileSync(join(root, page), "utf8");
+    const links = [...html.matchAll(/<link rel="stylesheet" href="assets\/([a-z-]+\.css)"/g)].map(
+      (m) => m[1],
+    );
+    assert.equal(links[0], "tokens.css", `${page} must load tokens.css first`);
+  }
+});
+
+test("no stylesheet hard-codes a font size, radius or z-index again", () => {
+  const offenders = [];
+  for (const f of readdirSync(join(root, "assets")).filter((f) => f.endsWith(".css"))) {
+    if (f === "tokens.css") continue; // the token file is where raw values belong
+    const css = readFileSync(join(root, "assets", f), "utf8");
+    for (const [label, re] of [
+      ["font-size", /font-size:\s*[0-9.]+px/],
+      ["line-height", /line-height:\s*[0-9.]+;/],
+      ["border-radius", /border-radius:\s*[0-9]+px/],
+      ["z-index", /z-index:\s*[0-9]+/],
+    ]) {
+      if (re.test(css)) offenders.push(`${f}: raw ${label}`);
+    }
+  }
+  assert.deepEqual(offenders, [], "these bypass the design tokens: " + offenders.join(", "));
+});
+
+test("every CSS variable that is used is also defined", () => {
+  const sheets = readdirSync(join(root, "assets")).filter((f) => f.endsWith(".css"));
+  const defined = new Set();
+  for (const f of sheets) {
+    for (const m of readFileSync(join(root, "assets", f), "utf8").matchAll(/(--[a-z0-9-]+):/g)) {
+      defined.add(m[1]);
+    }
+  }
+  const used = new Set();
+  for (const f of sheets) {
+    for (const m of readFileSync(join(root, "assets", f), "utf8").matchAll(
+      /var\((--[a-z0-9-]+)/g,
+    )) {
+      used.add(m[1]);
+    }
+  }
+  const missing = [...used].filter((v) => !defined.has(v));
+  assert.deepEqual(missing, [], "undefined variables: " + missing.join(", "));
+});
+
+/* ---------- shapes and brand colour must survive future passes ---------- */
+
+test("cards and panels are never given a full-pill radius", () => {
+  const offenders = [];
+  for (const f of readdirSync(join(root, "assets")).filter((f) => f.endsWith(".css"))) {
+    const css = readFileSync(join(root, "assets", f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const [, selector, body] = m;
+      if (!/border-radius:\s*var\(--radius-full\)/.test(body)) continue;
+      /* pills, dots, badges, avatars, chips and buttons are MEANT to be round */
+      const PILL = /badge|dot|pill|avatar|chip|tag|btn|cta|spinner|spin|toggle|handle/i;
+      const parts = selector
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean);
+      for (const part of parts) {
+        if (PILL.test(part)) continue;
+        if (/card|panel|form|field|box|section|tracker|uploader|container/i.test(part)) {
+          offenders.push(`${f}: ${part}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], "these should be rounded rectangles: " + offenders.join(", "));
+});
+
+test("a surface is never the same colour as its own border", () => {
+  const offenders = [];
+  for (const f of readdirSync(join(root, "assets")).filter((f) => f.endsWith(".css"))) {
+    const css = readFileSync(join(root, "assets", f), "utf8");
+    for (const m of css.matchAll(/\{([^}]*)\}/g)) {
+      const body = m[1];
+      if (/background:\s*var\(--soft\).*border:\s*1px solid var\(--soft\)/s.test(body)) {
+        offenders.push(f);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], "invisible element in: " + offenders.join(", "));
+});
+
+test("the brand gradients are not flattened into a single colour", () => {
+  for (const f of ["home.css", "group-buys.css", "messages.css"]) {
+    const css = readFileSync(join(root, "assets", f), "utf8");
+    for (const m of css.matchAll(/linear-gradient\([^)]*\)/g)) {
+      const stops = m[0].match(/var\(--[a-z-]+\)|#[0-9a-f]{3,8}/gi) || [];
+      assert.ok(
+        new Set(stops).size > 1,
+        `${f} has a one-colour gradient (${m[0]}) - a colour pass flattened it`,
+      );
+    }
+  }
+});
+
+/* ---------- CSS hygiene: the bugs this pass fixed stay fixed ---------- */
+
+test("no stylesheet declares a custom property in terms of itself", () => {
+  const offenders = [];
+  for (const f of readdirSync(join(root, "assets")).filter((f) => f.endsWith(".css"))) {
+    const css = readFileSync(join(root, "assets", f), "utf8");
+    for (const m of css.matchAll(/(#[^{}]*?)?(--[a-z0-9-]+)\s*:\s*([^;}]+)/g)) {
+      const [, , name, value] = m;
+      // a property cannot reference itself: the browser drops the declaration
+      if (new RegExp("var\\(\\s*" + name + "\\s*[,)]").test(value)) {
+        offenders.push(`${f}: ${name}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], "self-referencing variables: " + offenders.join(", "));
+});
+
+test("the app uses one typeface family (no Arial/Helvetica in page styles)", () => {
+  const offenders = [];
+  for (const f of readdirSync(join(root, "assets")).filter((f) => f.endsWith(".css"))) {
+    const css = readFileSync(join(root, "assets", f), "utf8");
+    if (/font-family:\s*(Arial|Helvetica)(?![\w-])/i.test(css)) offenders.push(f);
+  }
+  assert.deepEqual(offenders, [], "stray font stacks: " + offenders.join(", "));
+});
+
+test("every page shell has a reading width, so nothing stretches on a desktop", () => {
+  const base = readFileSync(join(root, "assets", "base.css"), "utf8");
+  assert.match(base, /max-width:\s*680px/, "the feed must have a max width");
+  assert.match(base, /min-width:\s*768px/, "there must be a desktop breakpoint");
+});
+
+test("shared page chrome is defined once, in base.css", () => {
+  const pageSheets = ["home.css", "messages.css", "group-buys.css"];
+  for (const selector of [".nav-btn", ".nav-icon", ".create-circle", ".toast.show"]) {
+    const base = readFileSync(join(root, "assets", "base.css"), "utf8");
+    assert.ok(base.includes(selector + " {"), `${selector} must live in base.css`);
+    for (const sheet of pageSheets) {
+      const css = readFileSync(join(root, "assets", sheet), "utf8");
+      assert.ok(
+        !new RegExp("(^|\\})\\s*" + selector.replace(".", "\\.") + "\\s*\\{").test(css),
+        `${selector} is duplicated in ${sheet}`,
+      );
+    }
+  }
+});
+
+/* ---------- links and navigation must never fall back to browser defaults ---------- */
+
+test("base.css resets link colour and underline", () => {
+  const base = readFileSync(join(root, "assets", "base.css"), "utf8");
+  assert.match(base, /(^|\n)a \{[^}]*color: inherit;/, "links must inherit colour");
+  assert.match(
+    base,
+    /(^|\n)a \{[^}]*text-decoration: none;/,
+    "links must not underline by default",
+  );
+});
+
+test("the navigation is safe even if a page sheet has no link rule", () => {
+  const base = readFileSync(join(root, "assets", "base.css"), "utf8");
+  const nav = base.slice(base.indexOf(".nav-btn {"), base.indexOf(".nav-btn {") + 400);
+  assert.match(nav, /text-decoration: none/, ".nav-btn must set its own text-decoration");
+  assert.match(nav, /cursor: pointer/, ".nav-btn must look clickable");
+});
+
+test("no gradient is flattened to a single colour", () => {
+  const offenders = [];
+  for (const f of readdirSync(join(root, "assets")).filter((f) => f.endsWith(".css"))) {
+    const css = readFileSync(join(root, "assets", f), "utf8");
+    for (const m of css.matchAll(/linear-gradient\(([^)]*)\)/g)) {
+      const stops = m[1].match(/var\(--[a-z0-9-]+\)|#[0-9a-f]{3,8}/gi) || [];
+      if (stops.length > 1 && new Set(stops).size === 1)
+        offenders.push(`${f}: ${m[0].slice(0, 50)}`);
+    }
+  }
+  assert.deepEqual(offenders, [], "flat gradients (invisible shimmer): " + offenders.join(", "));
+});
+
+/* ---------- no data read may sit silent for ever ---------- */
+
+const pageModules = ["home.js", "group-buys.js", "messages.js", "dealer-page.js"];
+
+test("every page that reads the database sets a deadline on that read", () => {
+  const missing = pageModules.filter((f) => {
+    const src = readFileSync(join(root, "assets", f), "utf8");
+    return !/TIMEOUT_MS\s*=\s*\d{4,}/.test(src) && !/FEED_TIMEOUT_MS/.test(src);
+  });
+  assert.deepEqual(
+    missing,
+    [],
+    "a silent database would shimmer for ever in: " + missing.join(", "),
+  );
+});
+
+test("a failed read offers a way to try again rather than only a reload", () => {
+  const gb = readFileSync(join(root, "assets", "group-buys.js"), "utf8");
+  const msgs = readFileSync(join(root, "assets", "messages.js"), "utf8");
+  const home = readFileSync(join(root, "assets", "home.js"), "utf8");
+  assert.match(gb, /retryList|reconnectData/, "group buys must offer a retry");
+  assert.match(msgs, /retryInbox|reconnectData/, "messages must offer a retry");
+  assert.match(home, /data-action="reconnectData"/, "the feed must offer a reconnect");
+});
+
+/* ---------- a dropped database socket must be noticed ---------- */
+
+test("the page watches the database connection, not just the network", () => {
+  const core = readFileSync(join(root, "assets", "core.js"), "utf8");
+  assert.match(core, /\.info\/connected/, "core.js must listen to .info/connected");
+  assert.match(core, /goOffline\(db\)/, "a dead socket must be restartable without a reload");
+  assert.match(core, /goOnline\(db\)/, "and resumable afterwards");
+  assert.match(core, /onConnectionRestored/, "pages must be able to react when it returns");
+});
+
+test("a page is told when the data layer is down, and told when it is back", () => {
+  const session = readFileSync(join(root, "assets", "session.js"), "utf8");
+  assert.match(session, /markDataDown/, "session.js must expose markDataDown");
+  assert.match(session, /markDataUp/, "session.js must expose markDataUp");
+  const home = readFileSync(join(root, "assets", "home.js"), "utf8");
+  assert.match(home, /onConnectionRestored\(/, "home must re-ask when the socket returns");
+  const gb = readFileSync(join(root, "assets", "group-buys.js"), "utf8");
+  assert.match(gb, /onConnectionRestored\(/, "group buys must re-ask when the socket returns");
+});
+
+test("a page that recovers can dismiss the boot error card", () => {
+  const session = readFileSync(join(root, "assets", "session.js"), "utf8");
+  assert.match(session, /function clearError\(\)/, "session.js must expose clearError()");
+  assert.match(session, /clearError: clearError/, "clearError must be exported on GNSession");
+  assert.match(
+    session,
+    /markBoot\("ready", "auth"\);\s*\n\s*\/\*[\s\S]{0,120}?\*\/\s*\n\s*clearError\(\);|clearError\(\);/,
+    "a successful boot must retire a card raised during a slow start",
+  );
+});
+
+test("the feed and list listeners are restarted when nothing loaded", () => {
+  const home = readFileSync(join(root, "assets", "home.js"), "utf8");
+  const gb = readFileSync(join(root, "assets", "group-buys.js"), "utf8");
+  assert.match(home, /retryFeedIfHung/, "home must be able to re-ask after a failed first attempt");
+  assert.match(home, /addEventListener\("online"/, "home must wake up when the connection returns");
+  assert.match(gb, /retryListIfHung/, "group buys must be able to re-ask");
+});
+
+test("page JavaScript is never cached for longer than the page that imports it", () => {
+  const headers = readFileSync(join(root, "_headers"), "utf8");
+  const assetBlock = headers.slice(headers.indexOf("/assets/*"));
+  const caches = [...assetBlock.matchAll(/max-age=(\d+)/g)].map((m) => Number(m[1]));
+  assert.ok(caches.length > 0, "/assets/* must declare a Cache-Control");
+  assert.ok(
+    caches.every((n) => n === 0),
+    "/assets/* must revalidate (max-age=0): a day-old module can be out of step with its page",
+  );
+});
+
+/* ---------- pagination direction and the reconnect watchdog ---------- */
+
+test("the feed asks for the NEWEST page, never the oldest", () => {
+  const home = readFileSync(join(root, "assets", "home.js"), "utf8");
+  const gb = readFileSync(join(root, "assets", "group-buys.js"), "utf8");
+  for (const [name, src] of [
+    ["home.js", home],
+    ["group-buys.js", gb],
+  ]) {
+    assert.doesNotMatch(
+      src,
+      /orderByChild\("created"\),\s*limitToFirst/,
+      `${name}: orderByChild sorts ascending, so limitToFirst returns the OLDEST page`,
+    );
+    assert.match(src, /limitToLast\(size\)/, `${name}: the newest page must be limitToLast`);
+  }
+});
+
+test("the older-page query is endBefore + limitToLast and passes the compound key", () => {
+  const home = readFileSync(join(root, "assets", "home.js"), "utf8");
+  const gb = readFileSync(join(root, "assets", "group-buys.js"), "utf8");
+  for (const [name, src] of [
+    ["home.js", home],
+    ["group-buys.js", gb],
+  ]) {
+    assert.match(
+      src,
+      /endBefore\(boundary\.value,\s*boundary\.key\)/,
+      `${name}: the bound must carry value + compound key`,
+    );
+    assert.doesNotMatch(
+      src,
+      /endBefore\(boundary\.created,\s*boundary\.id\)/,
+      `${name}: a bare id drops rows sharing a millisecond`,
+    );
+  }
+});
+
+test("the cursor is dropped when the database returns a short page", () => {
+  const home = readFileSync(join(root, "assets", "home.js"), "utf8");
+  // the guard is now expressed through boundaryFor(merged, exhausted): a short page or an
+  // add-nothing page exhausts the feed and drops the cursor, so "Load more" disappears.
+  assert.match(
+    home,
+    /cursor = boundaryFor\(posts, older\.length < PAGE_SIZE \|\| added === 0\);/,
+    "home must stop paging at a short page",
+  );
+  assert.match(
+    home,
+    /cursor = boundaryFor\(posts, newest\.length < PAGE_SIZE && older\.length === 0\);/,
+    "a short first page must not open a cursor",
+  );
+  const gb = readFileSync(join(root, "assets", "group-buys.js"), "utf8");
+  assert.match(
+    gb,
+    /cursor = older\.length >= PAGE_SIZE && added > 0/,
+    "group buys must stop paging at a short page",
+  );
+});
+
+test("nothing promises a post count the database cannot know", () => {
+  const home = readFileSync(join(root, "assets", "home.js"), "utf8");
+  assert.doesNotMatch(
+    home,
+    /\$\{left\} left/,
+    "the number of posts left is unknown with database paging",
+  );
+});
+
+test("the connection watchdog survives a reconnect", () => {
+  const core = readFileSync(join(root, "assets", "core.js"), "utf8");
+  assert.match(
+    core,
+    /function watchConnectivity\(\)/,
+    "the .info/connected listener must be re-creatable",
+  );
+  assert.match(
+    core,
+    /goOnline\(db\);[\s\S]{0,400}watchConnectivity\(\);/,
+    "goOffline cancels every listen: put the watchdog back after goOnline",
+  );
+});
+
+test("the load-more guard lives in exactly one place", () => {
+  /* The shipped bug: loadMore() set `loadingOlder = true` and then called loadOlderPage(), whose
+     first line refuses the call when that flag is set. "Load more" fetched nothing, ever. */
+  const home = readFileSync(join(root, "assets", "home.js"), "utf8");
+  assert.doesNotMatch(
+    home,
+    /loadingOlder = true;\s*renderFeed\(\);\s*\/\/ shows[\s\S]{0,80}await loadOlderPage\(\)/,
+    "loadMore must not pre-set the flag that loadOlderPage checks",
+  );
+  const gb = readFileSync(join(root, "assets", "group-buys.js"), "utf8");
+  assert.doesNotMatch(
+    gb,
+    /loadingOlder = true;\s*render\(\);[\s\S]{0,80}await loadOlderGroups\(\)/,
+    "group buys must not pre-set the flag either",
+  );
+  assert.match(home, /async function loadMore\([\s\S]{0,1200}?if \(loadingOlder \|\| !cursor\) return;/);
+  assert.match(gb, /async function loadMore\([\s\S]{0,1200}?if \(!cursor \|\| loadingOlder\) return;/);
 });

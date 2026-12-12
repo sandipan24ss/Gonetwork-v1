@@ -132,18 +132,28 @@ test("confirmDialog resolves false on cancel and true on confirm", async () => {
     addEventListener() {},
     removeEventListener() {},
   };
-  globalThis.requestAnimationFrame = (fn) => fn();
+  /* Both globals are restored in a `finally`: on the success path they used to be restored by the
+     last line of the test, so a single failing assertion left a fake `document` and a synchronous
+     `requestAnimationFrame` behind for every test that ran afterwards in the same process. */
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const startRaf = Object.getOwnPropertyDescriptor(globalThis, "requestAnimationFrame");
+  try {
+    /** @type {any} */ (globalThis).requestAnimationFrame = (fn) => fn();
 
-  const first = confirmDialog({ title: "Delete?", body: "Sure?" });
-  const overlay = globalThis.document.body.children.at(-1);
-  overlay.querySelector(".confirm-cancel").listeners.click();
-  assert.equal(await first, false);
+    const first = confirmDialog({ title: "Delete?", body: "Sure?" });
+    const overlay = globalThis.document.body.children.at(-1);
+    overlay.querySelector(".confirm-cancel").listeners.click();
+    assert.equal(await first, false);
 
-  const second = confirmDialog({ title: "Delete?", body: "Sure?" });
-  globalThis.document.body.children.at(-1).querySelector(".confirm-ok").listeners.click();
-  assert.equal(await second, true);
-
-  delete globalThis.document;
+    const second = confirmDialog({ title: "Delete?", body: "Sure?" });
+    globalThis.document.body.children.at(-1).querySelector(".confirm-ok").listeners.click();
+    assert.equal(await second, true);
+  } finally {
+    if (descriptor === undefined) delete globalThis.document;
+    else Object.defineProperty(globalThis, "document", descriptor);
+    if (startRaf === undefined) delete globalThis.requestAnimationFrame;
+    else Object.defineProperty(globalThis, "requestAnimationFrame", startRaf);
+  }
 });
 
 /* ---------- search ---------- */
