@@ -288,7 +288,7 @@ addEventListener("popstate", () => {
 function renderThread() {
   if (!current) return;
   /* only the pending messages that belong to the conversation on screen */
-  const items = mergeOutbox(loadedMessages, outboxForChat(outbox, current.id));
+  const items = mergeOutbox(loadedMessages, outboxForChat(outbox, current.id), user.uid);
 
   /* A snapshot that carries the same messages must not repaint the thread: rebuilding it threw
      away the scroll position, restarted CSS transitions and re-laid out every bubble. The
