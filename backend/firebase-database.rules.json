@@ -45,7 +45,7 @@
     },
     "chats": {
       "$chatId": {
-        ".read": "auth != null && $chatId.contains(auth.uid)",
+        ".read": "auth != null && root.child('userChats').child(auth.uid).child($chatId).exists()",
         "messages": {
           ".indexOn": [
             "created"

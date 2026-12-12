@@ -724,6 +724,20 @@ def test_the_rules_file_is_valid_and_lets_a_user_read_their_own_group_index():
     assert node["$uid"][".write"] is False, "the browser may read its index, never write it"
     assert data["rules"][".read"] is False and data["rules"][".write"] is False
 
+def test_chat_reads_require_an_exact_user_chats_membership_entry():
+    """Substring matching chat IDs can grant access to a non-member whose UID is embedded in the ID."""
+    data = _rules()
+    rule = data["rules"]["chats"]["$chatId"][".read"]
+    assert rule == (
+        "auth != null && root.child('userChats').child(auth.uid).child($chatId).exists()"
+    )
+
+def test_posts_remain_publicly_readable_for_guest_feed_and_resume_probe():
+    """The frontend's guest feed and uncached resume health probe both read /posts."""
+    data = _rules()
+    assert data["rules"]["posts"][".read"] is True
+
+
 
 def test_a_verified_dealers_buyer_post_is_not_marked_verified():
     """The badge belongs to dealer listings; a verified dealer's BUYER post must not wear it."""
