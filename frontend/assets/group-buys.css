@@ -710,3 +710,33 @@ button:disabled {
 .progress-state.ready {
   color: var(--teal);
 }
+
+/* Confirmation dialogs are created dynamically by utils.js. This page does not load home.css,
+   so it must provide the shared fixed overlay itself; otherwise the dialog is appended in normal
+   document flow and focusing its button scrolls the page to the bottom. */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet, 1000);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: max(20px, env(safe-area-inset-top)) 20px
+    max(20px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgba(15, 40, 42, 0.48);
+  -webkit-overflow-scrolling: touch;
+}
+.modal-overlay.show {
+  display: flex;
+}
+.modal-overlay > .modal {
+  width: 100%;
+  max-width: 420px;
+  max-height: min(92vh, 720px);
+  max-height: min(92dvh, 720px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: auto;
+}

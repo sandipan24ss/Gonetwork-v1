@@ -219,6 +219,20 @@ test("mergeOutbox appends unsent messages after the server list", () => {
   assert.deepEqual(server, [{ id: "s1", text: "hi", created: 1 }], "input is not mutated");
 });
 
+test("mergeOutbox assigns the current user to optimistic messages without a sender", () => {
+  const server = [{ id: "s1", from: "other-user", text: "hello" }];
+  const pending = [
+    { id: "o1", text: "sending", state: "sending" },
+    { id: "o2", from: "explicit-user", text: "already attributed", state: "failed" },
+  ];
+  const merged = mergeOutbox(server, pending, "current-user");
+  assert.equal(merged[1].from, "current-user");
+  assert.equal(merged[2].from, "explicit-user", "an existing sender is preserved");
+  assert.equal(server[0].from, "other-user", "server messages are unchanged");
+  assert.equal(pending[0].from, undefined, "the source outbox entry is not mutated");
+  assert.deepEqual(mergeOutbox(null, null, "current-user"), []);
+});
+
 /* ---------- group-buy progress ---------- */
 
 test("groupProgress reports what is still needed", () => {

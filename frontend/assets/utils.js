@@ -212,8 +212,11 @@ export function paginate(list, pageSize, pageIndex) {
 
 /* A message that is still being sent or failed to send, kept out of the
    server list so a live update can never drop it silently. */
-export function mergeOutbox(messages, outbox) {
-  return [...messages, ...outbox];
+export function mergeOutbox(messages, outbox, senderUid = null) {
+  const pending = (outbox || []).map((message) =>
+    message && !message.from && senderUid ? { ...message, from: senderUid } : message,
+  );
+  return [...(messages || []), ...pending];
 }
 
 /* ---------- toast ---------- */
