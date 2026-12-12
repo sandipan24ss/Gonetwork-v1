@@ -99,7 +99,7 @@ test("the page uploads pictures to our own API, with the login token and no thir
   const core = readFileSync(join(root, "assets", "core.js"), "utf8");
   assert.match(
     upload,
-    /api\("\/images\/upload", null, \{ rawBody: file \}\)/,
+    /api\("\/images\/upload", null, \{ rawBody: body, onProgress \}\)/,
     "raw bytes go to our API",
   );
   assert.match(upload, /api\("\/images\/rules"/, "the limits come from the backend");

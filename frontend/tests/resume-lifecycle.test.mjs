@@ -104,6 +104,7 @@ for (const name of [
   "location",
   "localStorage",
   "URLSearchParams",
+  "fetch",
 ]) {
   processStart.descriptors[name] = Object.getOwnPropertyDescriptor(globalThis, name);
 }
@@ -121,7 +122,7 @@ process.on("exit", () => {
   for (const key of processStart.envKeys) delete globalThis[key];
 });
 
-/* Load core.js. `probe` decides what the posts probe does:
+/* Load core.js. `probe` decides what the uncached HTTP posts probe does:
      "answer" | "slow" (answers after slowMs) | "hang" (never settles) | "reject"
    `onLine` is navigator.onLine. */
 async function loadCore({ onLine = true, probe = "answer", slowMs = 50 } = {}) {
@@ -167,20 +168,27 @@ async function loadCore({ onLine = true, probe = "answer", slowMs = 50 } = {}) {
   writeFileSync(
     join(dir, "db.mjs"),
     `const E=globalThis[${JSON.stringify(envKey)}];
+     let connected=true;
+     const listeners=new Set();
      export const getDatabase=()=>({});
      export const ref=(db,path)=>({path});
-     export const query=(node,...mods)=>({...node,mods});
-     export const limitToLast=(n)=>({t:"limitToLast",n});
-     export const onValue=()=>()=>{};
-     export const get=(node)=>{
-       E.probes.push(node.path);
-       if (node.path!=="posts") return Promise.resolve({val:()=>false});
-       if (E.probe==="hang") return new Promise(()=>{});
-       if (E.probe==="reject") return Promise.reject(new Error("dead socket"));
-       return new Promise((r)=>setTimeout(()=>r({val:()=>null}), E.probe==="slow"?E.slowMs:0));
+     export const onValue=(node,callback)=>{
+       if(node.path===".info/connected"){
+         listeners.add(callback);
+         callback({val:()=>connected});
+       }
+       return ()=>listeners.delete(callback);
      };
-     export const goOffline=()=>E.offline.push(Date.now());
-     export const goOnline=()=>E.online.push(Date.now());`,
+     export const goOffline=()=>{
+       connected=false;
+       E.offline.push(Date.now());
+       for(const callback of listeners) callback({val:()=>false});
+     };
+     export const goOnline=()=>{
+       connected=true;
+       E.online.push(Date.now());
+       for(const callback of listeners) callback({val:()=>true});
+     };`,
   );
   writeFileSync(join(dir, "utils.mjs"), `export * from ${JSON.stringify(utilsUrl)};`);
 
@@ -211,6 +219,14 @@ async function loadCore({ onLine = true, probe = "answer", slowMs = 50 } = {}) {
   set("location", { hostname: "gonetwork.example", search: "", reload() {} });
   set("localStorage", { getItem: () => null, setItem() {} });
   set("URLSearchParams", URLSearchParams);
+  set("fetch", async () => {
+    globalThis[envKey].probes.push("posts");
+    if (globalThis[envKey].probe === "hang") return new Promise(() => {});
+    if (globalThis[envKey].probe === "reject") throw new Error("dead socket");
+    return new Promise((resolve) =>
+      setTimeout(() => resolve({ ok: true, status: 200 }), globalThis[envKey].probe === "slow" ? globalThis[envKey].slowMs : 0),
+    );
+  });
 
   const mod = await import(pathToFileURL(file).href + "?" + Math.random());
   await sleep(20); // let the module's own start-up probe settle
@@ -262,7 +278,7 @@ test("a FROZEN tab recovers from `resume` alone, with no visibilitychange at all
     await ctx.doc("freeze"); // the browser freezes the tab
     advance(10 * 60 * 1000); // the phone sleeps / the tab sits frozen
     await ctx.doc("resume"); // unfrozen: `resume` is the ONLY event a frozen page is guaranteed
-    await sleep(80);
+    await sleep(400);
     assert.equal(ctx.posts(), 1, "a frozen page must probe once on resume");
     assert.equal(plans.length, 1, "and tell its pages, which is what re-asks for data");
     assert.equal(plans[0].refetch, true, "ten minutes of absence is stale by definition");
@@ -281,7 +297,7 @@ test("`freeze` records the absence even when the tab never went `hidden`", async
     await ctx.doc("freeze");
     advance(120_000);
     await ctx.doc("resume");
-    await sleep(80);
+    await sleep(400);
     assert.equal(ctx.posts(), 1, "the probe must happen");
     const plan = (await ctx.mod.__runResumeForTests(), null);
     assert.equal(plan, null);
@@ -298,7 +314,7 @@ test("a bfcache restore probes even though hiddenFor() is zero", async () => {
     const plans = [];
     ctx.mod.onTabResumed((p) => plans.push(p));
     await ctx.win("pageshow", { persisted: true });
-    await sleep(80);
+    await sleep(400);
     assert.equal(ctx.posts(), 1, "an unknown absence must be probed, not assumed healthy");
     assert.equal(plans[0].probe, true);
     assert.equal(plans[0].refetch, true, "and a restored page must re-ask: it was not running");
@@ -315,7 +331,7 @@ test("a restore is recognised even when the browser reports persisted:false", as
     await ctx.doc("pagehide", { persisted: false });
     advance(60_000);
     await ctx.win("pageshow", { persisted: false }); // Chrome does this after a freeze
-    await sleep(80);
+    await sleep(400);
     assert.equal(ctx.posts(), 1, "pagehide then pageshow is a restore whatever `persisted` says");
   } finally {
     ctx.restore();
@@ -388,20 +404,22 @@ test("a second return during an in-flight recovery shares it instead of overlapp
   try {
     await ctx.hide();
     advance(20_000);
-    await ctx.show(); // starts a recovery
+    const firstRun = ctx.show(); // start recovery without waiting for the deliberately hanging probe
     await sleep(60);
     const during = ctx.banner().textContent;
     assert.equal(during, "Reconnecting…", "the page is told recovery is under way");
     advance(3000);
     await ctx.hide();
-    await ctx.show(); // 3 s later: past the 2 s debounce, so it would start a SECOND run
+    const secondRun = ctx.show(); // 3 s later: past the 2 s debounce, so it must share the first run
     await sleep(60);
-    assert.equal(ctx.posts(), 1, "one probe: the second return must share the running recovery");
+    assert.equal(ctx.posts(), 1, "one in-flight probe: the second return must share the running recovery");
     assert.equal(
       ctx.banner().textContent,
       during,
       "and it must not wipe the line the running recovery put up",
     );
+    await firstRun;
+    await secondRun;
   } finally {
     ctx.restore();
     unmute();
@@ -516,7 +534,8 @@ test("the network coming back right after an offline return is not debounced awa
     ctx.setOnLine(true);
     advance(500);
     await ctx.win("online");
-    await sleep(80);
+    await sleep(400);
+    assert.equal(ctx.env.online.length, 1, "one online event must perform one socket rebuild");
     assert.equal(ctx.posts(), 1, "the network returning is a new reason to probe, not a repeat");
   } finally {
     ctx.restore();

@@ -86,18 +86,27 @@ async function loadCore({ onLine = true, socketAnswers = true, ids = ["netStatus
     export const updateProfile = async () => {};
   `;
   const dbStub = `
+    let connected = true;
+    const listeners = new Set();
     export const getDatabase = () => ({ db: true });
     export const ref = (db, path) => ({ path });
-    export const query = (node, ...mods) => ({ ...node, mods });
-    export const limitToLast = (n) => ({ t: "limitToLast", n });
-    export const onValue = () => () => {};
-    export const get = (node) => {
-      globalThis.__probes.push(node);
-      if (!globalThis.__socketAnswers) return new Promise(() => {});
-      return Promise.resolve({ val: () => null, exists: () => false });
+    export const onValue = (node, callback) => {
+      if (node.path === ".info/connected") {
+        listeners.add(callback);
+        callback({ val: () => connected });
+      }
+      return () => listeners.delete(callback);
     };
-    export const goOffline = () => globalThis.__offlineCalls.push(1);
-    export const goOnline = () => globalThis.__onlineCalls.push(1);
+    export const goOffline = () => {
+      connected = false;
+      globalThis.__offlineCalls.push(1);
+      for (const callback of listeners) callback({ val: () => false });
+    };
+    export const goOnline = () => {
+      connected = true;
+      globalThis.__onlineCalls.push(1);
+      for (const callback of listeners) callback({ val: () => true });
+    };
   `;
   writeFileSync(join(dir, "app.mjs"), appStub);
   writeFileSync(join(dir, "auth.mjs"), authStub);
@@ -138,6 +147,11 @@ async function loadCore({ onLine = true, socketAnswers = true, ids = ["netStatus
   g("location", { hostname: "gonetwork.example", search: "", reload() {} });
   g("localStorage", { getItem: () => null, setItem() {} });
   g("URLSearchParams", URLSearchParams);
+  g("fetch", async (url, options) => {
+    globalThis.__probes.push({ url: String(url), options });
+    if (!globalThis.__socketAnswers) return new Promise(() => {});
+    return { ok: true, status: 200 };
+  });
 
   const mod = await import(pathToFileURL(file).href + "?" + Math.random());
   const probes = globalThis.__probes;
@@ -256,40 +270,34 @@ test("with the browser offline, the resume flow writes nothing at all", async ()
 
 /* ---------- the probe ---------- */
 
-test("the probe reads posts with limitToLast(1), and a dead socket is detected", async () => {
+test("the probe checks the live server over uncached HTTP", async () => {
   const ctx = await loadCore({ socketAnswers: true });
   try {
     assert.equal(await ctx.mod.checkConnection(), true);
-    // the module's own start-up probe of .info/connected is also a `get`, so look at the last one
     const probe = ctx.probes.at(-1);
-    assert.equal(probe.path, "posts", "the probe reads real data, not a .info path");
-    assert.deepEqual(probe.mods, [{ t: "limitToLast", n: 1 }]);
-    assert.ok(
-      ctx.probes.every((p) => p.path !== ".info/serverTimeOffset"),
-      "no .info read is used as a health test",
-    );
+    assert.match(probe.url, /\/posts\.json\?shallow=true$/);
+    assert.equal(probe.options.cache, "no-store");
+    assert.equal(probe.options.method, "GET");
   } finally {
     ctx.restore();
   }
   const dead = await loadCore({ socketAnswers: false });
   try {
-    // the real probe waits for PROBE_TIMEOUT_MS; shrink it by using a fake clock is overkill here,
-    // so just assert the shape of the failure path with the module's own timeout constant
     assert.match(coreSource, /PROBE_TIMEOUT_MS = 4000/);
+    assert.match(coreSource, /await waitForSocketConnected\(\)/);
   } finally {
     dead.restore();
   }
 });
 
-test("a probe that fails rebuilds the socket", async () => {
+test("a failed server probe rebuilds the socket and waits for its live signal", async () => {
   const ctx = await loadCore({ socketAnswers: false });
   try {
     const started = Date.now();
     assert.equal(await ctx.mod.checkConnection(), false);
     assert.ok(Date.now() - started >= 3900, "it waited for the 4s deadline");
-    await new Promise((r) => setTimeout(r, 400)); // reconnectDatabase's 250ms goOnline
     assert.equal(ctx.offlineCalls.length, 1, "goOffline was called");
-    assert.equal(ctx.onlineCalls.length, 1, "and goOnline came back");
+    assert.equal(ctx.onlineCalls.length, 1, "goOnline was called");
   } finally {
     ctx.restore();
   }
@@ -307,7 +315,7 @@ test("resuming while the browser is offline skips the probe and leaves the notic
     const applied = await ctx.mod.__runResumeForTests();
     assert.equal(applied.healthy, false, "the pages are told the truth");
     assert.equal(applied.refetch, true, "and a dead network always means re-ask");
-    assert.equal(ctx.probes.filter((p) => p.path === "posts").length, 0, "no probe was made");
+    assert.equal(ctx.probes.length, 0, "no probe was made");
     assert.equal(
       banner.textContent,
       "You are offline. Changes will not save until you reconnect.",
@@ -357,7 +365,7 @@ test("an online resume with a live socket probes and clears its own line", async
    That is safe inside this file, but it must not survive the process: `node --test` may run another
    test file in the same process, and it would then see a fake `window` and a stub `location`. */
 const fileStart = {};
-for (const name of ["window", "location", "localStorage", "URLSearchParams"]) {
+for (const name of ["window", "location", "localStorage", "URLSearchParams", "fetch"]) {
   fileStart[name] = Object.getOwnPropertyDescriptor(globalThis, name);
 }
 const stubKeys = ["__fakeAuth", "__probes", "__socketAnswers", "__offlineCalls", "__onlineCalls"];
