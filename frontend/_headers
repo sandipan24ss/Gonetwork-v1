@@ -10,7 +10,10 @@
   Content-Security-Policy: default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://i.ibb.co https://*.ibb.co; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebasedatabase.app https://*.firebasedatabase.app wss://*.firebaseio.com https://gonetwork-backend.vercel.app; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'
   Cache-Control: public, max-age=0, must-revalidate
 
+/* a page module that has been cached for a day can be months out of step with the page that
+   imports it; with no build step and no content hash in the filename, revalidating is the only
+   correct answer. ETags make that a 304, so it is cheap. */
 /assets/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  Cache-Control: public, max-age=0, must-revalidate
   X-Content-Type-Options: nosniff
 

@@ -7,6 +7,7 @@
 <meta name="description" content="Find people who want to buy the same thing, buy as one group, and ask for a better price.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,800;1,9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/tokens.css">
 <link rel="stylesheet" href="assets/index.css">
 <link rel="dns-prefetch" href="https://www.gstatic.com">
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
@@ -149,8 +150,10 @@
   </div>
 </div>
 
-<script type="module" src="assets/index.js"></script>
+<!-- session.js FIRST: scripts run in document order, so a page module that waits on a slow
+     download (the Firebase SDK) must never sit in front of the watchdog that reports it. -->
 <script src="assets/session.js" defer></script>
+<script type="module" src="assets/index.js"></script>
 <script src="assets/a11y.js" defer></script>
   <script src="assets/offline.js" defer></script>
 </body>
