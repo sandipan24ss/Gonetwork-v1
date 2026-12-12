@@ -100,6 +100,10 @@
     "uploads": {
       ".read": false,
       ".write": false
+    },
+    "nearbyLocations": {
+      ".read": false,
+      ".write": false
     }
   }
 }

@@ -636,7 +636,7 @@ def test_graph_of_routes_is_additive(monkeypatch, tmp_path):
     assert "/api/admin/stats" in main.ROUTES
     # 15 original + 16 dealer/admin dashboard + 1 one-off membership-index backfill
     # (the picture upload is registered separately). /api/images/confirm removed: 33 -> 32.
-    assert len(main.ROUTES) == 15 + 16 + 1
+    assert len(main.ROUTES) == 15 + 16 + 1 + 2  # two nearby discovery endpoints
     assert "/api/images/confirm" not in main.ROUTES, "the URL-registration route must be gone"
     paths = {r.path for r in main.app.routes}
     assert "/api/images/upload" in paths
@@ -1562,3 +1562,78 @@ def test_rebuild_group_index_is_idempotent():
     second = dealer.admin_rebuild_group_index(store, ADMIN, {})
     assert first["indexed"] == second["indexed"] == 1
     assert store.get("userGroups/u1") == {"g1": True}, "running twice must not change anything"
+
+
+# --------------------------------------------------------------------------- nearby discovery
+
+
+def test_nearby_location_requires_valid_coordinates_and_explicit_save():
+    store = MemoryStore()
+    assert logic.nearby_location(store, ME, {"action": "status"}) == {"saved": False}
+    with pytest.raises(ValidationError):
+        logic.nearby_location(store, ME, {"action": "save", "latitude": 120, "longitude": 10})
+    saved = logic.nearby_location(store, ME, {
+        "action": "save", "latitude": 26.85, "longitude": 88.73
+    })
+    assert saved["saved"] is True
+    row = store.get("nearbyLocations/meUid123")
+    assert row["latitude"] == 26.85 and row["longitude"] == 88.73
+    assert row["area"] == "Nearby area" and row["consent"] is True
+    status = logic.nearby_location(store, ME, {"action": "status"})
+    assert status == {"saved": True, "area": "Nearby area"}
+    assert "latitude" not in status and "longitude" not in status
+
+
+def test_nearby_location_can_be_removed():
+    store = MemoryStore({"nearbyLocations": {"meUid123": {
+        "latitude": 26.85, "longitude": 88.73, "area": "Malbazar"
+    }}})
+    assert logic.nearby_location(store, ME, {"action": "remove"}) == {"ok": True, "saved": False}
+    assert store.get("nearbyLocations/meUid123") is None
+
+
+def test_nearby_search_filters_by_coordinates_and_post_content_without_leaking_coordinates():
+    store = MemoryStore({
+        "nearbyLocations": {
+            "meUid123": {"latitude": 26.85, "longitude": 88.73, "area": "Malbazar", "consent": True},
+            "nearUid456": {"latitude": 26.86, "longitude": 88.73, "area": "Chalsa", "consent": True},
+            "farUid789": {"latitude": 22.57, "longitude": 88.36, "area": "Kolkata", "consent": True},
+            "deletedUid": {"latitude": 26.851, "longitude": 88.73, "area": "Nearby", "consent": False},
+        },
+        "posts": {
+            "near-post": {"uid": "nearUid456", "author": "Nearby Buyer", "type": "Buyer",
+                          "category": "Electronics", "product": "iPhone 15",
+                          "details": "Looking for office phones", "created": 20},
+            "near-other": {"uid": "nearUid456", "author": "Nearby Buyer", "type": "Buyer",
+                           "category": "Furniture", "product": "Office chair",
+                           "details": "Need chairs", "created": 21},
+            "far-post": {"uid": "farUid789", "author": "Far Buyer", "type": "Buyer",
+                         "category": "Electronics", "product": "iPhone 15",
+                         "details": "Looking for phones", "created": 22},
+            "deleted-post": {"uid": "deletedUid", "author": "Hidden Buyer", "type": "Buyer",
+                             "category": "Electronics", "product": "iPhone 15",
+                             "details": "Looking for phones", "created": 23},
+        },
+    })
+    out = logic.nearby_search(store, ME, {
+        "product": "iPhone", "category": "Electronics", "radius": 50
+    })
+    assert out["count"] == 1
+    assert out["results"][0]["id"] == "near-post"
+    assert out["results"][0]["distanceKm"] < 10
+    assert "latitude" not in out["results"][0] and "longitude" not in out["results"][0]
+
+
+def test_nearby_search_requires_own_saved_location_and_supported_radius():
+    store = MemoryStore()
+    with pytest.raises(ValidationError):
+        logic.nearby_search(store, ME, {"product": "phone", "radius": 50})
+    store.set("nearbyLocations/meUid123", {
+        "latitude": 26.85, "longitude": 88.73, "area": "Malbazar", "consent": True
+    })
+    with pytest.raises(ValidationError):
+        logic.nearby_search(store, ME, {"product": "phone", "radius": 999})
+
+
+def test_nearby_distance_uses_haversine_coordinates():
+    assert 1.0 < logic._distance_km(26.85, 88.73, 26.86, 88.73) < 1.2

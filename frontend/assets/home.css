@@ -786,3 +786,17 @@ mark.search-hit {
   border-radius: var(--radius-sm);
   padding: 0 1px;
 }
+
+/* Nearby discovery */
+.nearby-float{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:calc(94px + env(safe-area-inset-bottom));z-index:var(--z-raised);width:54px;height:54px;border-radius:var(--radius-full);display:grid;place-items:center;background:linear-gradient(135deg,#269775,#0789a5);color:#fff;text-decoration:none;box-shadow:var(--shadow-3);font-size:var(--text-xl);font-weight:700;transition:transform .18s ease,box-shadow .18s ease}
+.nearby-float:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(7,137,165,.34)}
+.nearby-float:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
+.nearby-nudge{margin:0 5% 18px;padding:16px;border:1px solid var(--tint-line);border-radius:var(--radius-lg);background:var(--tint);display:flex;align-items:center;justify-content:space-between;gap:14px}
+.nearby-nudge[hidden]{display:none}
+.nearby-nudge p{margin-top:4px;color:var(--muted);font-size:var(--text-sm);line-height:var(--leading-relaxed)}
+.nearby-nudge-actions{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.nearby-nudge-actions a{font-weight:700;color:var(--teal);text-decoration:none}
+.nearby-nudge-actions button{border:0;background:transparent;color:var(--muted);padding:8px}
+.nearby-profile-link{text-decoration:none;color:inherit}
+@media(max-width:560px){.nearby-nudge{align-items:flex-start;flex-direction:column}.nearby-nudge-actions{width:100%;justify-content:space-between}}
+@media(prefers-reduced-motion:reduce){.nearby-float{transition:none}}

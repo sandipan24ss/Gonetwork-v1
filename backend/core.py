@@ -67,6 +67,7 @@ LIMITS = {
     # added with the dealer system
     "apply": [(3, 3600), (6, 86400)],  # dealer applications
     "upload": [(30, 3600), (120, 86400)],  # product pictures sent through this API
+    "nearby": [(20, 60), (300, 86400)],  # location and nearby searches
 }
 
 # --------------------------------------------------------------------------- errors
