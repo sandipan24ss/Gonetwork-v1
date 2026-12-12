@@ -3,7 +3,7 @@
 GoNetwork is a group-buying network. Buyers post what they need, similar buyers are matched, and they join together to get a better price.
 
 - **Website (frontend):** plain HTML pages. https://gonetwork-taupe.vercel.app
-- **Server (backend):** Python (FastAPI) with the Firebase Admin SDK. https://gonetwork-backend.vercel.app
+- **Server (backend):** Python (FastAPI) with the Firebase Admin SDK. https://backend-nine-gules-nv2oc8a7yp.vercel.app
 - **Login and database:** Firebase Authentication and Firebase Realtime Database.
 
 ---
@@ -59,7 +59,7 @@ Browser page  ◀──(3) answer ─────────────── 
 **The backend address and the Firebase settings** live in one file, `assets/core.js`, which every page imports:
 
 ```js
-export const API_BASE = "https://gonetwork-backend.vercel.app"; // no "/" at the end
+export const API_BASE = "https://backend-nine-gules-nv2oc8a7yp.vercel.app"; // no "/" at the end
 ```
 
 **Actions that go through the backend:**
@@ -168,7 +168,7 @@ Only the backend can write, because the Firebase Admin key bypasses the rules an
 3. Realtime Database → Rules → paste `firebase-database.rules.json` → Publish (after the backend works).
 4. Google Cloud console → Credentials → restrict the web API key to the frontend address.
 
-**Check the backend:** open `https://gonetwork-backend.vercel.app/api/health`. It should show `{"status":"ok"}`.
+**Check the backend:** open `https://backend-nine-gules-nv2oc8a7yp.vercel.app/api/health`. It should show `{"status":"ok"}`.
 
 **Never** put the service account key in the frontend or on GitHub.
 
