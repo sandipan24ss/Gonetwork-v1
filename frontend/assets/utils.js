@@ -320,23 +320,81 @@ export function dedupeById(list) {
   return out;
 }
 
+/* Plain string comparison, NOT localeCompare: the cursor below and the database both order keys
+   by raw string, and a locale-aware compare puts "a" before "B" while the database does not. Two
+   different ideas of "the next key" is how a row gets skipped at a page boundary. */
 export function sortNewestFirst(list) {
   return [...(list || [])].sort((a, b) => {
     const byDate = (b.created || 0) - (a.created || 0);
     if (byDate !== 0) return byDate;
-    return String(b.id || "").localeCompare(String(a.id || "")); // stable tiebreak
+    const ax = String(a.id || "");
+    const bx = String(b.id || "");
+    return ax < bx ? 1 : ax > bx ? -1 : 0; // newest key first
   });
 }
 
-/* The (created, id) pair to pass to endBefore() when asking for the next older page. */
+/* ---------- paging cursor ----------
+   The feed runs newest-first. `orderByChild("created")` on the database sorts ASCENDING, so:
+     * the first page is asked for with limitToLast(N)                      -> the N newest rows
+     * the next page  is asked for with endBefore(boundary) + limitToLast(N) -> the N rows just
+       older than what is already on screen
+
+   `endBefore(value, key)` takes the ordering VALUE and the row KEY as two separate arguments.
+   The SDK does the joining: over REST it serialises them as one `endBefore="value,key"` parameter,
+   and over the websocket as two fields. So the key handed over here must be the raw row id - not a
+   pre-joined string, which would be compared as a literal and stop the page advancing. (Probing the
+   REST endpoint directly suggested otherwise; the SDK source settles it.) */
+
+export function pageCursorAt(row) {
+  if (!row || typeof row !== "object") return null;
+  const created = row.created;
+  if (typeof created !== "number") return null;
+  return { created, id: String(row.id) };
+}
+
+/* The two arguments endBefore() wants, in one place so the pages cannot disagree. */
+export function endBoundary(cursor) {
+  return cursor ? { value: cursor.created, key: cursor.id } : null;
+}
+
+/* The oldest row of what is loaded: the boundary for the next older page. */
 export function pagingCursor(list) {
-  const oldest = (list || []).reduce((acc, item) => {
-    if (!acc) return item;
-    if ((item.created || 0) < (acc.created || 0)) return item;
-    if ((item.created || 0) === (acc.created || 0) && String(item.id) < String(acc.id)) return item;
+  const rows = (list || []).filter((item) => item && typeof item.created === "number");
+  if (!rows.length) return null;
+  const oldest = rows.reduce((acc, item) => {
+    if (item.created < acc.created) return item;
+    if (item.created === acc.created && String(item.id) < String(acc.id)) return item;
     return acc;
-  }, null);
-  return oldest ? { created: oldest.created, id: oldest.id } : null;
+  });
+  return pageCursorAt(oldest);
+}
+
+/* Fold a live page into the list already on screen.
+
+   `live` wins over a stale copy of the same row that was paged in earlier, which is why it comes
+   first: dedupeById keeps the first occurrence. The result is sorted newest-first and de-duplicated,
+   so a live update can neither duplicate a row nor drop one. */
+export function mergePosts(live, paged) {
+  return sortNewestFirst(dedupeById([...(live || []), ...(paged || [])]));
+}
+
+/* The boundary for the next older page.
+
+   It is ALWAYS the oldest row of the complete merged list - never of the live window alone. When
+   older pages are on screen and a new post arrives, the live window slides forward; taking its
+   oldest row as the boundary would move the cursor backwards, re-reading pages that are already
+   displayed and then declaring the list finished while older rows remain. `exhausted` is the only
+   thing that clears the cursor: a read that returned a short page proved there is nothing older. */
+export function boundaryFor(merged, exhausted) {
+  return exhausted ? null : pagingCursor(merged);
+}
+
+/* After a page arrives: the next boundary, or null when the database returned a short page
+   (nothing older exists, so the "load more" control should disappear honestly). */
+export function nextCursor(list, pageSize) {
+  const rows = list || [];
+  if (rows.length < pageSize) return null;
+  return pagingCursor(rows);
 }
 
 /* ---------- dealer badge + image helpers (added with the dealer system) ---------- */
@@ -432,4 +490,68 @@ export function applicationStatusText(status) {
 /* Progress of a dealer application as a percentage, for the status tracker. */
 export function applicationProgress(status) {
   return { none: 0, withdrawn: 0, pending: 50, rejected: 100, approved: 100 }[status] ?? 0;
+}
+
+/* ---------- timeouts and the "did the tab come back?" decision ----------
+   Both are pure helpers (no Firebase, no DOM) so they can be unit-tested: the resume logic used
+   to live inline in core.js, where nothing could reach it. */
+
+/* Resolve with `promise`, or reject with `Error(message)` after `ms`. The timer is always cleared,
+   so a fast promise never leaves a pending timeout behind, and a promise that rejects after the
+   deadline cannot become an unhandled rejection. */
+export function withTimeout(promise, ms, message) {
+  const limit = Number(ms) > 0 ? Number(ms) : 0;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(message || `That took longer than ${limit / 1000}s.`));
+    }, limit);
+    Promise.resolve(promise).then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+/* Thresholds for the tab-resume probe. Named so the tests assert on the same numbers the code uses. */
+export const RESUME = {
+  hiddenMsBeforeProbe: 15000, // a quick tab switch is not worth a round trip
+  hiddenMsBeforeRefetch: 60000, // this stale, the on-screen data is assumed out of date
+  hiddenMsBeforeTokenRefresh: 600000, // 10 minutes: long enough for a token to be worth re-reading
+  debounceMs: 2000, // the same resume reported twice (visibility + pageshow) runs once
+  /* A back/forward-cache restore or a wake from the freezer has NO known absence, so it is treated
+     as at least this long: long enough to earn the probe and a refetch, short enough not to force a
+     token refresh on a tab that was merely frozen for a moment. */
+  restoreTrustMs: 60000,
+};
+
+/**
+ * What should happen when the tab comes back? Pure: takes the numbers, returns the plan.
+ *
+ *   probe    - ask the database whether the socket is really alive (always, once awake)
+ *   refetch  - re-ask for data EVEN IF something is on screen
+ *   refresh  - re-read the login token (it may have expired while the tab slept)
+ *
+ * A connection that was already down counts as "hidden too long": nothing arrived while it was
+ * down, so whatever is on screen is stale whatever the clock says.
+ */
+export function resumePlan({ hiddenMs = 0, healthy = true } = {}) {
+  const slept = Number(hiddenMs) || 0;
+  return {
+    probe: slept >= RESUME.hiddenMsBeforeProbe,
+    refetch: healthy === false || slept >= RESUME.hiddenMsBeforeRefetch,
+    refresh: slept >= RESUME.hiddenMsBeforeTokenRefresh,
+  };
 }

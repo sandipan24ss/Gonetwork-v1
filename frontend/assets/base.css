@@ -9,6 +9,20 @@
  * sheet, so nothing already working changes appearance. Colours come from the tokens in home.css.
  */
 
+/* ---------- link baseline ----------
+   Without this, any <a> that is styled as a component still inherits the user-agent's blue
+   underline on pages whose sheet has no `a` rule. The bottom navigation is built from <a>
+   elements, which is how it ended up as blue underlined text. */
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:focus-visible {
+  outline: 2px solid var(--teal-ink);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
 /* ---------- accessibility helpers ---------- */
 
 /* Visible to screen readers, invisible on screen. Used instead of display:none, which would
@@ -30,35 +44,55 @@
   position: absolute;
   left: 12px;
   top: -60px;
-  z-index: 200;
-  padding: 12px 18px;
+  z-index: var(--z-sheet);
+  padding: var(--space-3) 18px;
   border-radius: 0 0 10px 10px;
-  background: var(--teal, #066f87);
-  color: #fff;
+  background: var(--teal, var(--teal));
+  color: var(--surface);
   font-weight: 700;
-  font-size: 14px;
+  font-size: var(--text-sm);
   text-decoration: none;
   transition: top 0.15s ease;
 }
 .skip-link:focus {
   top: 0;
-  outline: 2px solid #fff;
+  outline: 2px solid var(--surface);
   outline-offset: 2px;
 }
 
 /* The offline / connection notice. Empty by default, so it takes no space until it has text. */
 .net-banner {
   margin: 0;
-  background: #fff4d6;
-  color: #6b4c00;
-  font-size: 13.5px;
+  background: var(--amber-wash);
+  color: var(--amber-ink);
+  font-size: var(--text-sm);
   font-weight: 600;
   text-align: center;
-  line-height: 1.4;
+  line-height: var(--leading-normal);
 }
 .net-banner:not(:empty) {
-  padding: 8px 16px;
+  padding: var(--space-2) 16px;
   border-bottom: 1px solid #f0dcae;
+}
+
+
+/* The resume probe's "Reload" escape hatch, inside the same banner line. Non-blocking: it is a
+   button beside the sentence, not a dialog over the page. */
+.net-banner .net-retry {
+  font: inherit;
+  font-weight: 700;
+  margin-left: var(--space-2);
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.net-banner .net-retry:hover,
+.net-banner .net-retry:focus-visible {
+  background: var(--amber-wash);
+  text-decoration: underline;
 }
 
 /* "Pause animation" - small, quiet, next to the heading. */
@@ -66,14 +100,14 @@
   position: absolute;
   right: 16px;
   top: 16px;
-  z-index: 60;
-  padding: 8px 14px;
+  z-index: var(--z-header);
+  padding: var(--space-2) 14px;
   border: 1px solid rgba(255, 255, 255, 0.45);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: rgba(10, 34, 87, 0.35);
-  color: #fff;
+  color: var(--surface);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--text-xs);
   font-weight: 600;
   cursor: pointer;
   backdrop-filter: blur(6px);
@@ -88,10 +122,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  color: var(--teal, #066f87);
-  font-size: 14.5px;
+  padding: var(--space-2) 12px;
+  border-radius: var(--radius-md);
+  color: var(--teal, var(--teal));
+  font-size: var(--text-sm);
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
@@ -108,8 +142,8 @@
    here, and a11y.css already switches it off when the user asks for reduced motion. */
 .skel {
   display: block;
-  border-radius: 8px;
-  background: linear-gradient(90deg, #e6eef0 25%, #f2f7f8 37%, #e6eef0 63%);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--skel-a) 25%, var(--skel-b) 37%, var(--skel-a) 63%);
   background-size: 400% 100%;
   animation: skel-shimmer 1.4s ease-in-out infinite;
 }
@@ -124,7 +158,7 @@
 @media (prefers-reduced-motion: reduce) {
   .skel {
     animation: none;
-    background: #e6eef0;
+    background: var(--soft);
   }
 }
 
@@ -133,11 +167,17 @@
   flex-direction: column;
   gap: 16px;
 }
+.skel-btn {
+  display: inline-block;
+  width: 104px;
+  height: 44px;
+  border-radius: var(--radius-full);
+}
 .skel-card {
-  padding: 20px;
-  border: 1px solid var(--line, #e3ebed);
-  border-radius: 14px;
-  background: var(--card, #fff);
+  padding: var(--space-5);
+  border: 1px solid var(--line, var(--line));
+  border-radius: var(--radius-lg);
+  background: var(--card, var(--surface));
 }
 .skel-title {
   height: 18px;
@@ -163,13 +203,13 @@
 
 .auth-checking,
 .checking {
-  padding: 26px;
-  border: 1px solid var(--line, #e3ebed);
-  border-radius: 14px;
-  background: #f7fafb;
-  color: var(--muted, #5d6f71);
-  font-size: 15px;
-  line-height: 1.5;
+  padding: var(--space-6);
+  border: 1px solid var(--line, var(--line));
+  border-radius: var(--radius-lg);
+  background: var(--soft);
+  color: var(--muted, var(--muted));
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
 }
 .checking .skel-line {
   margin-top: 16px;
@@ -178,21 +218,21 @@
 /* ---------- the sign-in card ---------- */
 
 .auth-box {
-  padding: 26px;
-  border: 1px solid var(--line, #e3ebed);
-  border-radius: 14px;
-  background: #f7fafb;
+  padding: var(--space-6);
+  border: 1px solid var(--line, var(--line));
+  border-radius: var(--radius-lg);
+  background: var(--skel-a);
 }
 .auth-box h2 {
   margin: 0 0 8px;
-  font-size: 20px;
-  color: var(--ink, #193238);
+  font-size: var(--text-lg);
+  color: var(--ink, var(--ink));
 }
 .auth-box > p {
   margin: 0 0 20px;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--muted, #5d6f71);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--muted, var(--muted));
 }
 
 /* ---------- forms ---------- */
@@ -201,58 +241,58 @@
    and buttons ran straight into each other with no vertical rhythm. */
 .post-form {
   display: block;
-  padding: 26px;
-  border: 1px solid var(--line, #e3ebed);
-  border-radius: 14px;
-  background: var(--card, #fff);
+  padding: var(--space-6);
+  border: 1px solid var(--line, var(--line));
+  border-radius: var(--radius-lg);
+  background: var(--card, var(--surface));
 }
 .post-form > h2 {
   margin: 0 0 18px;
-  font-size: 20px;
-  color: var(--ink, #193238);
+  font-size: var(--text-lg);
+  color: var(--ink, var(--ink));
 }
 .post-form > h3 {
-  margin: 26px 0 14px;
-  font-size: 16px;
-  color: var(--ink, #193238);
+  margin: var(--space-6) 0 14px;
+  font-size: var(--text-md);
+  color: var(--ink, var(--ink));
 }
 
 /* One labelled control. The label sits above the input, never inside it. */
 .field {
   display: block;
-  margin-bottom: 20px;
+  margin-bottom: var(--space-5);
 }
 .field > label,
 .field > .label {
   display: block;
   margin-bottom: 7px;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   font-weight: 700;
-  color: var(--ink, #193238);
+  color: var(--ink, var(--ink));
 }
 .field input,
 .field select,
 .field textarea {
   width: 100%;
-  padding: 12px 14px;
-  border: 1px solid #cfdde0;
-  border-radius: 10px;
-  background: #fff;
-  color: var(--ink, #193238);
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink, var(--ink));
   font: inherit;
-  font-size: 15px;
-  line-height: 1.45;
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
 }
 .field input:focus,
 .field select:focus,
 .field textarea:focus {
   outline: none;
-  border-color: var(--teal, #066f87);
+  border-color: var(--teal, var(--teal));
   box-shadow: 0 0 0 3px rgba(6, 111, 135, 0.16);
 }
 .field input::placeholder,
 .field textarea::placeholder {
-  color: #93a6a9;
+  color: var(--placeholder);
 }
 .field textarea {
   min-height: 96px;
@@ -261,10 +301,10 @@
 
 /* A small grey explanation under a field. */
 .hint {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted, #5d6f71);
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--muted, var(--muted));
 }
 
 /* ---------- buttons ---------- */
@@ -274,13 +314,13 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 13px 24px;
+  padding: var(--space-3) 24px;
   border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--teal, #066f87);
-  color: #fff;
+  border-radius: var(--radius-full);
+  background: var(--teal, var(--teal));
+  color: var(--surface);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
@@ -289,7 +329,7 @@
     transform 0.1s ease;
 }
 .dealer-cta:hover {
-  background: #05596c;
+  background: var(--teal-dark);
 }
 .dealer-cta:active {
   transform: translateY(1px);
@@ -304,8 +344,8 @@
 .dealer-cta.ghost,
 .ghost {
   background: transparent;
-  border-color: var(--teal, #066f87);
-  color: var(--teal, #066f87);
+  border-color: var(--teal, var(--teal));
+  color: var(--teal, var(--teal));
 }
 .dealer-cta.ghost:hover,
 .ghost:hover {
@@ -317,25 +357,25 @@
 .dealer-tracker {
   display: grid;
   gap: 10px;
-  padding: 22px 24px;
-  border: 1px solid var(--line, #e3ebed);
-  border-left: 4px solid var(--teal, #066f87);
-  border-radius: 14px;
-  background: var(--card, #fff);
+  padding: var(--space-5) 24px;
+  border: 1px solid var(--line, var(--line));
+  border-left: 4px solid var(--teal, var(--teal));
+  border-radius: var(--radius-lg);
+  background: var(--card, var(--surface));
 }
 .tracker-head {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  font-size: 15.5px;
-  color: var(--ink, #193238);
+  font-size: var(--text-base);
+  color: var(--ink, var(--ink));
 }
 .tracker-note {
   margin: 0;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--muted, #5d6f71);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--muted, var(--muted));
 }
 .tracker-note:empty {
   display: none;
@@ -346,37 +386,37 @@
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: #a9bcc0;
+  background: var(--teal-wash);
   flex: 0 0 auto;
 }
 .tracker-dot.approved {
-  background: var(--green, #1a7459);
+  background: var(--green, var(--green));
 }
 .tracker-dot.pending {
-  background: #d99100;
+  background: var(--amber);
 }
 .tracker-dot.rejected {
-  background: #c0392b;
+  background: var(--danger);
 }
 .tracker-dot.none,
 .tracker-dot.withdrawn {
-  background: #a9bcc0;
+  background: var(--teal-wash);
 }
 
 /* ---------- image uploader ---------- */
 
 .uploader {
   margin: 0;
-  padding: 20px 22px;
-  border: 1px dashed #b6ccd0;
-  border-radius: 14px;
-  background: #fbfdfd;
+  padding: var(--space-5) 22px;
+  border: 1px dashed var(--teal-wash);
+  border-radius: var(--radius-lg);
+  background: var(--skel-a);
 }
 .uploader legend {
   padding: 0 6px;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   font-weight: 700;
-  color: var(--ink, #193238);
+  color: var(--ink, var(--ink));
 }
 .uploader-row {
   display: flex;
@@ -387,20 +427,20 @@
 .uploader-row > input[type="file"] {
   flex: 1 1 200px;
   min-width: 0;
-  font-size: 14px;
-  color: var(--muted, #5d6f71);
+  font-size: var(--text-sm);
+  color: var(--muted, var(--muted));
 }
 .uploader-status {
-  margin: 10px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted, #5d6f71);
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--muted, var(--muted));
 }
 .uploader-status:empty {
   margin: 0;
 }
 .uploader-status.error {
-  color: #c0392b;
+  color: var(--danger);
   font-weight: 600;
 }
 
@@ -409,7 +449,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 14px 0 0;
+  margin: var(--space-4) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -417,10 +457,10 @@
   position: relative;
   width: 84px;
   height: 84px;
-  border: 1px solid var(--line, #e3ebed);
-  border-radius: 10px;
+  border: 1px solid var(--line, var(--line));
+  border-radius: var(--radius-md);
   overflow: hidden;
-  background: #fff;
+  background: var(--surface);
 }
 .thumbs img {
   width: 100%;
@@ -438,11 +478,11 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-full);
   background: rgba(6, 111, 135, 0.1);
-  color: var(--teal, #066f87);
-  font-size: 11.5px;
+  color: var(--teal, var(--teal));
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -457,10 +497,10 @@
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 }
 .admin-grid > * {
-  padding: 18px 20px;
-  border: 1px solid var(--line, #e3ebed);
-  border-radius: 14px;
-  background: var(--card, #fff);
+  padding: var(--space-5) 20px;
+  border: 1px solid var(--line, var(--line));
+  border-radius: var(--radius-lg);
+  background: var(--card, var(--surface));
 }
 
 /* ---------- small screens ---------- */
@@ -470,15 +510,382 @@
   .auth-box,
   .checking,
   .dealer-tracker {
-    padding: 18px;
-    border-radius: 12px;
+    padding: var(--space-5);
+    border-radius: var(--radius-md);
   }
   .dealer-cta {
-    padding: 12px 20px;
-    font-size: 14.5px;
+    padding: var(--space-3) 20px;
+    font-size: var(--text-sm);
   }
   .thumbs > li {
     width: 72px;
     height: 72px;
   }
+}
+
+/* ---------- shared components, defined once ----------
+   Buttons, cards and fields existed in three separate looks (post.css used blue, home.css used
+   teal, base.css used teal again). These classes give every page the same component, built from
+   the tokens, so adding a page no longer means inventing new styling. */
+
+.btn,
+.dealer-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px; /* comfortable thumb target */
+  padding: var(--space-3) var(--space-6);
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--teal);
+  color: var(--surface);
+  font: inherit;
+  font-size: var(--text-base);
+  font-weight: var(--weight-black);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--fast) var(--ease-out),
+    transform var(--fast) var(--ease-out);
+}
+.btn:hover,
+.dealer-cta:hover {
+  background: var(--teal-dark);
+}
+.btn:active,
+.dealer-cta:active {
+  transform: translateY(1px);
+}
+.btn:focus-visible,
+.dealer-cta:focus-visible {
+  outline: 2px solid var(--teal-ink);
+  outline-offset: 2px;
+}
+.btn[disabled],
+.dealer-cta[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* secondary and quiet variants */
+.btn.secondary,
+.dealer-cta.ghost,
+.ghost {
+  background: transparent;
+  border-color: var(--teal);
+  color: var(--teal);
+}
+.btn.secondary:hover,
+.dealer-cta.ghost:hover,
+.ghost:hover {
+  background: var(--teal-wash);
+}
+.btn.danger {
+  background: var(--danger);
+}
+.btn.danger:hover {
+  background: #8f2318;
+}
+
+/* one card */
+.card,
+.dealer-tracker,
+.auth-box,
+.post-form {
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+/* one field, including the focus ring that was missing on some inputs */
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible,
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px var(--teal-wash);
+}
+
+/* one empty state */
+.empty-state {
+  padding: var(--space-8) var(--space-5);
+  text-align: center;
+  color: var(--muted);
+}
+.empty-state h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-black);
+  color: var(--ink);
+}
+.empty-state p {
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+}
+
+/* ---------- shared page chrome ----------
+   The bottom navigation, its active state, the centre "create" button, the toast states and the
+   sign-up-only switch were copied into home.css, messages.css and group-buys.css - byte for byte
+   identical in all three. They live here once now, so a change to the nav is a change in one file. */
+
+/* Phone: five tabs share the width, so the label is one line at 11px. */
+.nav-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: none; /* belt and braces: never let a link style leak in */
+  -webkit-appearance: none;
+  appearance: none;
+  font-family: inherit;
+  cursor: pointer;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 60px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.nav-icon {
+  font-size: var(--text-xl);
+  line-height: var(--leading-tight);
+}
+
+.nav-btn > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: var(--leading-none);
+}
+
+/* Small phones: five tabs share ~320px, so the label tightens rather than wraps. */
+@media (max-width: 380px) {
+  .nav-btn {
+    font-size: var(--text-2xs);
+    gap: 3px;
+  }
+  .nav-icon {
+    font-size: var(--text-lg);
+  }
+  .nav-btn > span:last-child {
+    letter-spacing: -0.01em;
+    padding-inline: 1px;
+  }
+}
+
+.nav-btn.active {
+  color: var(--teal);
+}
+
+.create-circle {
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, #0b8aa0, #066f87);
+  color: var(--surface);
+  font-size: var(--text-xl);
+  line-height: var(--leading-tight);
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.toast.toast-error {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.signup-only {
+  display: none;
+}
+
+.is-signup .signup-only {
+  display: block;
+}
+
+/* ---------- responsive shell and layout ----------
+   Nothing in the app had a width limit, so on a desktop the feed cards stretched to the full
+   width of the monitor. One breakpoint set is used everywhere: 480 / 768 / 1080. */
+
+/* Phone-first: full width, comfortable gutters. */
+.main,
+.feed {
+  width: 100%;
+  max-width: 680px; /* the reading width - one column of cards, never a stretched page */
+  margin-inline: auto;
+}
+
+@media (min-width: 768px) {
+  .main {
+    max-width: 720px;
+    padding-block: var(--space-7);
+  }
+  /* the bottom tab bar becomes a left rail, so nothing is stretched across a wide screen */
+  .bottom-nav {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 92px;
+    height: 100dvh;
+    grid-template-columns: 1fr;
+    grid-auto-rows: min-content;
+    align-content: center;
+    gap: var(--space-2);
+    border-top: 0;
+    border-right: 1px solid var(--line);
+    box-shadow: none;
+    padding-bottom: 0;
+  }
+  .bottom-nav .nav-label {
+    font-size: var(--text-xs);
+  }
+  body {
+    padding-left: 92px; /* clear the rail */
+  }
+  .toast {
+    left: calc(50% + 46px); /* stay centred next to the rail */
+  }
+}
+
+@media (min-width: 1080px) {
+  .main {
+    max-width: 760px;
+  }
+  .feed {
+    max-width: 760px;
+  }
+}
+
+/* ---------- grid hardening ----------
+   Fixed column counts (repeat(5, 1fr) etc.) squeeze text to nothing on a 320px phone.
+   auto-fit keeps the intended look but wraps before anything overflows. */
+.profile-stats,
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--space-3);
+}
+
+/* ---------- polish ---------- */
+
+/* Tap targets: nothing interactive below 44px. The avatar was 42px, which is a miss on a phone. */
+.avatar {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Card elevation on hover - the desktop cursor gets feedback, and cards read as objects. */
+@media (hover: hover) {
+  .post-card,
+  .card,
+  .dealer-tracker {
+    transition:
+      box-shadow var(--fast) var(--ease-out),
+      transform var(--fast) var(--ease-out),
+      border-color var(--fast) var(--ease-out);
+  }
+  .post-card:hover,
+  .card:hover,
+  .dealer-tracker:hover {
+    box-shadow: var(--shadow-2);
+    border-color: var(--line-strong);
+    transform: translateY(-1px);
+  }
+}
+
+/* The bottom bar reserved space with safe-area-inset even on phones that have no notch, leaving a
+   dead strip. Use the larger of the two, not the sum. */
+.bottom-nav {
+  padding-bottom: max(var(--space-2), env(safe-area-inset-bottom));
+}
+
+/* ---------- one skeleton, every page ----------
+   messages / post / dealer / admin showed plain "Loading…" text while home and group-buys had
+   real skeletons. This is the shared one they can all use. */
+.skeleton-block {
+  display: block;
+  height: 14px;
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, #e6eef0 25%, #f2f7f8 37%, #e6eef0 63%);
+  background-size: 400% 100%;
+  animation: skel-shimmer 1.4s ease-in-out infinite;
+}
+.skeleton-card {
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-block {
+    animation: none;
+    background: #e6eef0;
+  }
+}
+
+/* ---------- one empty/error state ---------- */
+.state {
+  padding: var(--space-8) var(--space-5);
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.state-icon {
+  display: block;
+  margin: 0 auto var(--space-4);
+  width: 48px;
+  height: 48px;
+  opacity: 0.55;
+}
+.state h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-black);
+  color: var(--ink);
+}
+.state p {
+  margin: 0 auto var(--space-5);
+  max-width: 34ch;
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+  color: var(--muted);
+}
+/* an error state is distinguishable from an empty one without reading the words */
+.state.is-error {
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--line));
+  background: var(--danger-wash);
+}
+
+/* ---------- typography polish ---------- */
+/* Uppercase micro-labels need tracking or they read cramped at 12px. */
+.info-label,
+.eyebrow {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+/* Long-form text breathes: post descriptions wrap at 1.6 rather than 1.45. */
+.post-details,
+.details-box p {
+  line-height: var(--leading-loose);
+  max-width: 68ch;
 }

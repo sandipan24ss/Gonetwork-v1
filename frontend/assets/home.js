@@ -7,11 +7,23 @@ import {
   onValue,
   query,
   orderByChild,
-  limitToFirst,
+  limitToLast,
   endBefore,
   get,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
-import { auth, db, api, authenticate, authError, report, watchAuth } from "./core.js";
+import {
+  auth,
+  db,
+  api,
+  authenticate,
+  authError,
+  report,
+  watchAuth,
+  connectionState,
+  reconnectNow,
+  onConnectionRestored,
+  onTabResumed,
+} from "./core.js";
 import {
   isVerifiedDealer,
   esc as escapeHTML,
@@ -24,9 +36,11 @@ import {
   matchesSearch,
   highlight,
   createToast,
+  withTimeout,
   dedupeById,
-  sortNewestFirst,
-  pagingCursor,
+  mergePosts,
+  boundaryFor,
+  endBoundary,
   verifiedBadge,
   roleLabel,
   applicationStatusText,
@@ -45,6 +59,7 @@ let pendingAction = null; // what the user clicked before being asked to log in;
 let authFailed = false, // the login state could not be read (network / blocked SDK)
   authReady = false,
   profileReady = false,
+  profileFailed = false,
   chatsReady = false;
 let postsError = "";
 let user = null; // Firebase user, or null for guests
@@ -147,18 +162,22 @@ function setCategory(category, button) {
 /* ---------- FIREBASE: POSTS ----------
    Newest page: one live listener on the newest PAGE_SIZE posts, so new posts appear
    without a refresh.
-   Older pages: one-shot reads with endBefore(oldest.created, oldest.id), which is a
-   real database range query — not a slice of an already downloaded list.
-   Sorting and de-duplication are applied on every merge, so paging can never produce
-   duplicates or reorder the feed. */
-const postsQuery = (size) => query(ref(db, "posts"), orderByChild("created"), limitToFirst(size));
+   Older pages: one-shot reads with endBefore(the oldest row on screen), which is a real
+   database range query — not a slice of an already downloaded list.
+
+   DIRECTION MATTERS. orderByChild("created") sorts ASCENDING on the database, so:
+     newest page  = limitToLast(N)                              (the N most recent)
+     next page    = endBefore(oldest) + limitToLast(N)           (the N just older than that)
+   The earlier code used limitToFirst for both, which returned the N OLDEST posts and then
+   walked towards newer rows that were already on screen: "load more" added nothing, for ever.
+
+   endBefore(value, key) takes the ordering VALUE and the row KEY as two separate arguments, and
+   the SDK does the joining itself: over REST it sends endBefore="value,key", over the websocket it
+   sends two fields. So the second argument is the RAW row id. A pre-joined `${created}_${id}`
+   string is compared as a literal key that matches nothing, and paging stops dead. */
+const postsQuery = (size) => query(ref(db, "posts"), orderByChild("created"), limitToLast(size));
 const olderQuery = (boundary, size) =>
-  query(
-    ref(db, "posts"),
-    orderByChild("created"),
-    endBefore(boundary.created, boundary.id),
-    limitToFirst(size),
-  );
+  query(ref(db, "posts"), orderByChild("created"), endBefore(boundary.value, boundary.key), limitToLast(size));
 
 function applyPosts(snapshot) {
   const list = [];
@@ -176,13 +195,37 @@ function reconcileOptimistic(list) {
   }
 }
 
-function startNewestListener() {
+/* The feed listener is started once, at module load, and was never started again. If that first
+   attempt failed - the connection came up before the socket did, the tab was asleep, a read was
+   denied and then allowed - the page stayed dead for the life of the tab, even after the network
+   came back. This retries only when nothing is showing, never on a healthy page. */
+let hungRetry = null;
+const PROFILE_TIMEOUT_MS = 12000;
+let profileTimer = null;
+function retryFeedIfHung(delay) {
+  clearTimeout(hungRetry);
+  if (postsLoaded && posts.length) return; // something is on screen: nothing to retry
+  hungRetry = setTimeout(() => {
+    if (postsLoaded && posts.length) return;
+    /* the SDK reuses the existing subscription, so this is a re-ask, not a second one */
+    startNewestListener();
+  }, delay);
+}
+
+/* `keep` = the person is already looking at posts (a resume, not a first paint). The old rows stay
+   on screen until the fresh snapshot replaces them: no skeleton, no flash, and a failed re-ask
+   leaves a readable page instead of an empty one. Only an explicit Reload/Reconnect clears it. */
+function startNewestListener(keep = false) {
   if (stopNewest) stopNewest();
+  clearTimeout(hungRetry);
   cursor = null;
-  /* always start from the network: the skeleton shows while the live data is on its way */
-  posts = [];
-  postsLoaded = false;
-  postsLoading = true;
+  const keeping = keep === true && posts.length > 0;
+  if (!keeping) {
+    /* first paint: the skeleton shows while the live data is on its way */
+    posts = [];
+    postsLoaded = false;
+    postsLoading = true;
+  }
   postsFromCache = false;
   postsTimedOut = false;
   postsHung = false;
@@ -195,6 +238,9 @@ function startNewestListener() {
     postsHung = true;
     postsLoading = false;
     postsLoaded = true;
+    /* a resume that never answered: keep the rows that are already on screen and stop pretending
+       they are being refreshed */
+    if (posts.length) postsTimedOut = false;
     renderFeed();
   }, FEED_TIMEOUT_MS);
   /* the slow-network fallback: only after FEED_SLOW_MS of silence, and only for a logged-in user */
@@ -220,8 +266,14 @@ function startNewestListener() {
          update does not throw away pages the user already loaded */
       const newestIds = new Set(newest.map((p) => p.id));
       const older = posts.filter((p) => !newestIds.has(p.id));
-      posts = sortNewestFirst(dedupeById([...newest, ...older]));
-      cursor = pagingCursor(posts);
+      /* The live window wins over a stale copy of the same row; sortNewestFirst + dedupeById mean
+         a live update can neither duplicate a row nor drop one. */
+      posts = mergePosts(newest, older);
+      /* The boundary is the OLDEST row of the whole merged list, not of the live window. When older
+         pages are on screen and a new post arrives, the live window slides forward; taking its
+         oldest row would move the cursor backwards, re-read pages that are already displayed and
+         then stop while older rows remain. Only a short first read means "nothing older exists". */
+      cursor = boundaryFor(posts, newest.length < PAGE_SIZE && older.length === 0);
       postsLoaded = true;
       postsLoading = false;
       postsTimedOut = false;
@@ -250,16 +302,27 @@ async function loadOlderPage() {
   if (loadingOlder || !cursor) return 0;
   loadingOlder = true;
   try {
-    const snap = await get(olderQuery(cursor, PAGE_SIZE));
+    /* A read with no deadline was the other half of "Load more" getting stuck: the socket dies,
+       get() never settles, the flag stays set and every later tap is refused. The `finally` below
+       resets it either way, so the button comes back. */
+    const snap = await withTimeout(
+      get(olderQuery(endBoundary(cursor), PAGE_SIZE)),
+      10000,
+      "The database did not answer. Check your connection and try again.",
+    );
     const older = applyPosts(snap);
     const before = posts.length;
     reconcileOptimistic(older);
-    posts = sortNewestFirst(dedupeById([...posts, ...older]));
-    cursor = pagingCursor(posts);
-    return posts.length - before;
+    posts = mergePosts(posts, older);
+    /* A short page is the end of the list: stop offering "load more" instead of letting it sit
+       there adding zero rows for ever. Anything that arrived but was already on screen must not
+       count as progress, or a page of pure overlap would loop. */
+    const added = posts.length - before;
+    cursor = boundaryFor(posts, older.length < PAGE_SIZE || added === 0);
+    return added;
   } catch (error) {
     report("home: could not load older posts", error);
-    toast("Couldn't load older posts. Check your connection and try again.", "error");
+    toast(error && error.message ? error.message : "Couldn't load older posts. Try again.", "error");
     return 0;
   } finally {
     loadingOlder = false;
@@ -267,6 +330,27 @@ async function loadOlderPage() {
 }
 
 startNewestListener();
+
+/* The browser tells us when it gets its connection back; a page that died quietly should wake up. */
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("online", () => retryFeedIfHung(0));
+}
+/* The socket coming back is not the same event as the browser coming back online: a phone that
+   never left Wi-Fi can still lose the database connection. The SDK replays the listen itself, so
+   this only covers the case where the page had already given up and stopped listening. */
+onConnectionRestored(() => retryFeedIfHung(0));
+
+/* The tab came back. `.info/connected` can still say "true" after a phone sleeps, so core.js has
+   already probed the socket for real and tells us here what it found.
+   * unhealthy socket, or hidden longer than a minute: re-ask for the feed EVEN IF posts are on
+     screen - that is the stale-content case the user actually sees. What is on screen stays on
+     screen until the fresh snapshot arrives (startNewestListener(true)), so nothing flashes.
+   * the profile badge and the dealer status are cheap one-shot reads that go stale the same way. */
+onTabResumed((plan) => {
+  if (!plan || plan.refetch) startNewestListener(true);
+  renderProfile();
+  loadDealerStatus();
+});
 
 /* ---------- FIREBASE: LOGIN STATE + PROFILE ---------- */
 let stopProfileListener = null;
@@ -288,6 +372,18 @@ watchAuth((current) => {
   user = current;
   authReady = true;
   profileReady = !current;
+  profileFailed = false;
+  clearTimeout(profileTimer);
+  if (current) {
+    /* The profile row is a second, independent read. It had no deadline, so a silent database
+       left the three shimmer lines on the Profile tab for ever. */
+    profileTimer = setTimeout(() => {
+      if (profileReady) return;
+      profileFailed = true;
+      profileReady = true;
+      renderProfile();
+    }, PROFILE_TIMEOUT_MS);
+  }
   chatsReady = !current;
   profile = {};
   if (stopProfileListener) {
@@ -319,12 +415,14 @@ watchAuth((current) => {
     stopProfileListener = onValue(
       ref(db, "users/" + current.uid),
       (snapshot) => {
+        clearTimeout(profileTimer);
         profile = snapshot.val() || {};
         profileReady = true;
         renderProfile();
         renderFeed();
       },
       (error) => {
+        clearTimeout(profileTimer);
         console.error(error);
         profileReady = true;
         renderProfile();
@@ -335,6 +433,8 @@ watchAuth((current) => {
   }
   renderProfile();
   renderFeed();
+  /* auth resolved but the feed produced nothing: one more ask now that the page can identify itself */
+  if (current && !posts.length) retryFeedIfHung(0);
   if (current && pendingAction && document.getElementById("authModal").classList.contains("show")) {
     const resume = pendingAction;
     pendingAction = null;
@@ -359,9 +459,19 @@ function renderFeed() {
   }
   /* A silent database used to mean an empty feed forever. Now it says so, with a way to retry. */
   if (postsTimedOut && !posts.length) {
+    /* A dead socket is the usual cause, and it is recoverable without a reload: say so and offer
+       the one action that actually fixes it. */
+    const linkDown = connectionState() === "down";
     feed.innerHTML = `<div class="empty-state"><h3>Couldn't load posts</h3>
-      <p>${postsHung ? "The connection to the database did not answer. Check your internet connection and try again." : "Something went wrong while loading posts."}</p>
-      <button type="button" class="btn btn-main" data-action="reloadPage">Reload</button></div>`;
+      <p>${
+        linkDown
+          ? "The connection to the database dropped. Reconnect to load your posts again — nothing is lost."
+          : postsHung
+            ? "The database did not answer. Check your internet connection and try again."
+            : "Something went wrong while loading posts."
+      }</p>
+      <button type="button" class="btn btn-main" data-action="reconnectData">Reconnect</button>
+      <button type="button" class="btn" data-action="reloadPage">Reload</button></div>`;
     return;
   }
   if (postsError) {
@@ -552,17 +662,21 @@ function cardHTML(post, query, own, interested) {
   </article>`;
 }
 
-/* "Load more" shows how many posts are left and is a real button, so it is
-   keyboard reachable and announced as a control rather than a link. */
-function loadMoreControl(page) {
-  if (!page.hasMore) {
-    return page.total > PAGE_SIZE ? `<p class="feed-note">That's all ${page.total} posts.</p>` : "";
+/* "Load more" is a real button, so it is keyboard reachable and announced as a control rather
+   than a link. With database paging the number of posts left is NOT known - only the database can
+   say - so the button no longer promises a count it cannot know. It disappears exactly when the
+   cursor runs out, which happens only when the database returned a short page. */
+function loadMoreControl(shownCount) {
+  if (!cursor) {
+    return shownCount > PAGE_SIZE
+      ? `<p class="feed-note">That's every post (${shownCount} shown).</p>`
+      : "";
   }
-  const left = page.remaining;
   return `<div class="load-more-wrap">
-    <button class="load-more" data-action="loadMore" aria-label="Load ${Math.min(left, PAGE_SIZE)} more posts, ${left} remaining">
-      Load more posts <span aria-hidden="true">(${left} left)</span>
+    <button class="load-more" data-action="loadMore" aria-label="Load older posts">
+      Load older posts
     </button>
+    <span class="sr-only">${shownCount} posts shown so far</span>
   </div>`;
 }
 
@@ -574,12 +688,15 @@ function resetPaging() {
 
 /* ---------- PAGINATION (database) ---------- */
 async function loadMore(arg, button) {
+  /* One guard, in ONE place. This used to set `loadingOlder = true` and then call
+     loadOlderPage(), whose first line is `if (loadingOlder || !cursor) return 0` - so the fetch
+     it asked for was refused by its own flag and "Load more" never added a single row, whatever
+     the query looked like. The button is disabled here, so a second tap cannot start a second
+     read; loadOlderPage sets and clears the flag around the actual read. */
+  if (loadingOlder || !cursor) return;
   if (button) button.disabled = true; // no double fetch before the state updates
-  if (!cursor) return;
-  loadingOlder = true;
   renderFeed(); // shows the "Loading older posts…" state
   await loadOlderPage();
-  loadingOlder = false;
   renderFeed();
   /* after the re-render the old button is gone, so put focus on its replacement */
   const next = document.querySelector('[data-action="loadMore"]');
@@ -853,6 +970,8 @@ function renderProfile() {
   renderDealerTracker();
   document.getElementById("profileDetails").innerHTML = !profileReady
     ? '<span class="skel skel-line"></span><span class="skel skel-line"></span><span class="skel skel-line"></span>'
+    : profileFailed
+    ? '<p class="feed-note">Your profile details could not be loaded. Check your connection and refresh.</p>'
     : detailRow("Business name", profile.business) +
       detailRow("Phone number", profile.phone) +
       detailRow("Location", profile.location) +
@@ -1054,6 +1173,17 @@ addEventListener("keydown", (event) => {
 bindActions({
   loadMore,
   reloadPage: () => location.reload(),
+  reconnectData: () => {
+    postsLoaded = false;
+    postsTimedOut = false;
+    postsHung = false;
+    postsLoading = true;
+    postsError = "";
+    renderFeed();
+    if (!reconnectNow()) location.reload();
+    /* the SDK replays the listen after it resumes; if it does not, ask again shortly */
+    setTimeout(() => retryFeedIfHung(0), 1500);
+  },
   showPage,
   setCategory,
   openAuth,

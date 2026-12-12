@@ -4,11 +4,21 @@ import {
   get,
   query,
   orderByChild,
-  limitToFirst,
   limitToLast,
   endBefore,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
-import { db, api, authenticate, authError, report, watchAuth } from "./core.js";
+import {
+  db,
+  api,
+  authenticate,
+  authError,
+  report,
+  watchAuth,
+  connectionState,
+  reconnectNow,
+  onConnectionRestored,
+  onTabResumed,
+} from "./core.js";
 import {
   esc,
   initials,
@@ -25,6 +35,7 @@ import {
   dedupeById,
   sortNewestFirst,
   pagingCursor,
+  endBoundary,
 } from "./utils.js";
 
 /* ---------- state ---------- */
@@ -86,21 +97,21 @@ function setFilter(f, btn) {
 
 /* ---------- live data (read only) ----------
    Newest page is live; older pages are real database range reads with
-   endBefore(oldest.created, oldest.id). Nothing is implied to be complete:
+   endBefore(the oldest row on screen). Nothing is implied to be complete:
    the end-of-results line only appears when the database returns no older rows. */
+/* orderByChild sorts ASCENDING on the database, so newest-first means limitToLast, and the next
+   page is endBefore(oldest) + limitToLast - never limitToFirst, which returned the OLDEST groups
+   and then walked towards newer ones that were already on screen. See the note in home.js. */
 const groupsQuery = (size) =>
-  query(ref(db, "groupBuys"), orderByChild("created"), limitToFirst(size));
+  query(ref(db, "groupBuys"), orderByChild("created"), limitToLast(size));
 const olderGroupsQuery = (boundary, size) =>
-  query(
-    ref(db, "groupBuys"),
-    orderByChild("created"),
-    endBefore(boundary.created, boundary.id),
-    limitToFirst(size),
-  );
+  query(ref(db, "groupBuys"), orderByChild("created"), endBefore(boundary.value, boundary.key), limitToLast(size));
 
 let cursor = null; // boundary for the next older page
 let loadingOlder = false;
 let stopNewest = null;
+const LIST_TIMEOUT_MS = 12000;
+let listTimer = null;
 
 function applyGroups(snapshot) {
   const list = [];
@@ -113,32 +124,49 @@ function applyGroups(snapshot) {
 
 function mergeGroups(incoming) {
   groups = sortNewestFirst(dedupeById([...groups, ...incoming]));
-  cursor = pagingCursor(groups);
   for (const g of groups) {
     if (delta[g.id] && !busy[g.id] && Number(g.memberCount || 1) !== delta[g.id].base)
       delete delta[g.id];
   }
 }
 
-function startNewestListener() {
+/* `keep` = the list is already on screen (a resume), so it stays until the fresh answer arrives:
+   no skeleton flash, and a re-ask that fails leaves the page readable. */
+function startNewestListener(keep = false) {
   if (stopNewest) stopNewest();
-  groups = [];
+  clearTimeout(listTimer);
+  /* A read that never answers used to be indistinguishable from a slow one: this page had no
+     deadline at all, so a silent database left "Loading group buys…" shimmering for ever. */
+  listTimer = setTimeout(() => {
+    if (loaded) return;
+    loaded = true;
+    if (groups.length) return; // something is on screen: do not replace it with an error
+    loadError = "timeout";
+    render();
+  }, LIST_TIMEOUT_MS);
+  if (!(keep === true && groups.length)) {
+    groups = [];
+    loaded = false;
+  }
   cursor = null;
-  loaded = false;
   stopNewest = onValue(
     groupsQuery(PAGE_SIZE),
     (snap) => {
+      clearTimeout(listTimer);
       const newest = applyGroups(snap);
       const ids = new Set(newest.map((g) => g.id));
       const olderLoaded = groups.filter((g) => !ids.has(g.id)); // keep pages already fetched
       groups = [];
       mergeGroups([...newest, ...olderLoaded]);
+      /* a short first page means there is nothing older to ask for */
+      cursor = newest.length >= PAGE_SIZE ? pagingCursor(groups) : null;
       loaded = true;
       loadError = "";
       render();
       loadMembership();
     },
     (err) => {
+      clearTimeout(listTimer);
       report("group buys: could not read groups", err);
       loaded = true;
       loadError = String((err && err.code) || "error")
@@ -156,11 +184,14 @@ async function loadOlderGroups() {
   if (loadingOlder || !cursor) return 0;
   loadingOlder = true;
   try {
-    const snap = await get(olderGroupsQuery(cursor, PAGE_SIZE));
+    const snap = await get(olderGroupsQuery(endBoundary(cursor), PAGE_SIZE));
     const older = applyGroups(snap);
     const before = groups.length;
     mergeGroups(older);
-    return groups.length - before;
+    const added = groups.length - before;
+    /* short page = end of the list; a page of pure overlap must not loop for ever */
+    cursor = older.length >= PAGE_SIZE && added > 0 ? pagingCursor(groups) : null;
+    return added;
   } catch (err) {
     report("group buys: could not load older groups", err);
     toast("Couldn't load older groups. Check your connection and try again.", "error");
@@ -171,6 +202,30 @@ async function loadOlderGroups() {
 }
 
 startNewestListener();
+
+/* Retry only when nothing is on screen: a recovered connection should recover the page. */
+function retryListIfHung() {
+  if (loaded && groups.length) return;
+  startNewestListener();
+}
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("online", retryListIfHung);
+}
+/* the socket, not the network: same recovery path, see the note in core.js */
+onConnectionRestored(retryListIfHung);
+
+/* The tab came back, or the browser came back online. This is NOT the "nothing loaded" case above:
+   after a sleep the list on screen is stale even though the socket may claim to be up, so the list
+   is re-asked whenever core.js says the data is out of date (unhealthy socket, or hidden > 1 min).
+   The rows already on screen stay until the fresh snapshot arrives. */
+onTabResumed((plan) => {
+  /* never loaded (or loaded with an error and nothing to show): any return is a reason to try
+     again, however short the absence was - waiting for a 60 s absence left a stuck page stuck */
+  if (!loaded || (loadError && !groups.length)) startNewestListener();
+  else if (plan && plan.refetch) startNewestListener(true);
+  // the "which groups am I in?" index is a one-shot read and goes stale the same way
+  loadMembership();
+});
 
 /* Membership resolution.
    - Preferred: one read of the /userGroups/{uid} index (the backend already writes it).
@@ -210,7 +265,10 @@ async function loadMembership() {
     const snap = await get(ref(db, "userGroups/" + me));
     if (ticket !== membershipRequest) return;
     const set = membershipsFrom(snap.val());
-    if (set) {
+    /* An EMPTY index is not proof of "member of nothing": a user who joined before the index was
+       maintained has no rows yet. Only an index with entries is trusted; anything else falls
+       through to the per-group probe, which is always correct. */
+    if (set && set.size > 0) {
       for (const g of groups) if (!isMine(g) && !(g.id in joined)) joined[g.id] = set.has(g.id);
       membershipReady = true;
       render();
@@ -254,7 +312,7 @@ function setJoined(id, value) {
 watchAuth((current) => {
   user = current;
   authReady = true;
-  if (!current && GNSession.status.auth === "failed") {
+  if (!current && window.GNSession && GNSession.status.auth === "failed") {
     /* "Loading your groups…" would never end: say what actually happened */
     authReady = true;
     membershipReady = true;
@@ -289,8 +347,16 @@ function render() {
       '<div class="empty"><h3>Couldn\'t load group buys</h3><p>' +
       (loadError === "denied"
         ? "The database is not allowing reads yet. Check the Firebase database rules."
-        : "Check your internet connection and refresh the page.") +
-      "</p></div>";
+        : loadError === "timeout"
+          ? connectionState() === "down"
+            ? "The connection to the database dropped. Reconnect to load the group buys again."
+            : "The database did not answer in time. Check your internet connection and try again."
+          : "Check your internet connection and refresh the page.") +
+      '</p><button type="button" class="btn btn-main" data-action="' +
+      (loadError === "timeout" ? "reconnectData" : "retryList") +
+      '">' +
+      (loadError === "timeout" ? "Reconnect" : "Try again") +
+      "</button></div>";
     return;
   }
   const needsUser = filter === "joined" || filter === "mine"; // these views depend on who you are
@@ -392,8 +458,9 @@ function loadMoreControl(shownCount) {
     : "";
 }
 async function loadMore() {
+  /* same trap as the feed: loadOlderGroups() refuses the call if `loadingOlder` is already set,
+     so the caller must not set it first. */
   if (!cursor || loadingOlder) return;
-  loadingOlder = true;
   render(); // "Loading older groups…"
   await loadOlderGroups();
   loadingOlder = false;
@@ -808,6 +875,14 @@ addEventListener("keydown", (e) => {
 
 bindActions({
   loadMore,
+  retryList: () => startNewestListener(),
+  reconnectData: () => {
+    loaded = false;
+    loadError = "";
+    render();
+    if (!reconnectNow()) location.reload();
+    setTimeout(retryListIfHung, 1500);
+  },
   setFilter,
   openCreate,
   closeModal,

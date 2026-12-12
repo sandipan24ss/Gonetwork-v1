@@ -1,0 +1,129 @@
+/* assets/tokens.css - the single source of truth for colour, spacing, type and depth.
+ *
+ * Why this file exists: the app had accumulated 130 distinct hex colours, 33 font sizes, 23 border
+ * radii and 92 padding values, and THREE competing palettes (post.css used --blue, index.css used
+ * --night, the rest used --teal). Nothing looked broken; nothing looked deliberate either.
+ *
+ * Loaded FIRST on every page, before the page's own sheet, so any page can still override.
+ * This file only DEFINES tokens - it does not restyle anything by itself.
+ */
+
+:root {
+  /* ---------- brand ---------- */
+  --teal: #066f87; /* the primary action colour, used across home/messages/group-buys */
+  --teal-dark: #05596c;
+  --teal-ink: #04485a;
+  --teal-wash: rgba(6, 111, 135, 0.1);
+
+  /* the landing page's deeper navy, kept for the hero only */
+  --navy: #0a2257;
+  --navy-2: #102e6e;
+
+  /* ---------- neutrals ----------
+     five steps is enough; the old sheets had a dozen near-identical greys */
+  --ink: #193238; /* headings and body */
+  --ink-soft: #33474c;
+  --muted: #5d6f71; /* secondary text, 5.28:1 on white */
+  --placeholder: #657778; /* 4.71:1 on white - was #93a6a9 at 2.54:1, which failed WCAG AA */
+  --line: #e3ebed; /* borders */
+  --line-strong: #cfdde0; /* input borders */
+  --surface: #ffffff;
+  --page: #f0f9f8;
+  --soft: #f7fafb; /* tinted panels */
+  --skel-a: #e3ebed; /* skeleton base */
+  --skel-b: #f2f7f8; /* skeleton highlight */
+  --tint: #eff9f8; /* the pale teal wash used by chips and stat blocks */
+  --tint-line: #e4f1f0; /* the matching hairline for --tint */
+
+  /* ---------- state ---------- */
+  --green: #1a7459;
+  --green-wash: #e7f4ef;
+  --amber: #d99100;
+  --amber-ink: #6b4c00;
+  --amber-wash: #fff4d6;
+  --danger: #b3382c;
+  --danger-wash: #fdecea;
+
+  /* landing page extras (index.css) */
+  --cream: #f5f9ff;
+  --dim: #c6d8f7;
+  --lime: #b9dcff;
+  --focus: #9cc9ff;
+
+  /* ---------- font families ----------
+     Two stacks only: Inter for the app, Fraunces for the landing hero headline. */
+  --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: Fraunces, Georgia, serif;
+
+  /* ---------- type ----------
+     Seven sizes, down from 33. Everything else snaps to the nearest step. */
+  --text-2xs: 10.5px; /* tight nav labels on small phones */
+  --text-xs: 12px; /* captions, meta */
+  --text-sm: 13.5px; /* labels, hints */
+  --text-base: 15px; /* body */
+  --text-md: 16.5px; /* body emphasis, card titles */
+  --text-lg: 20px; /* section headings */
+  --text-xl: 26px; /* page headings */
+  --text-2xl: 34px; /* hero */
+
+  /* Four line heights, down from 14. */
+  --leading-none: 1.2; /* single-line labels */
+  --leading-tight: 1.25;
+  --leading-normal: 1.45;
+  --leading-relaxed: 1.55;
+  --leading-loose: 1.7;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-bold: 600;
+  --weight-black: 700;
+
+  /* ---------- spacing ----------
+     One 4px-based scale, down from 45 margin and 92 padding values. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 44px;
+
+  /* ---------- shape ----------
+     Four radii, down from 23. */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  /* ---------- depth ----------
+     Three shadows, down from six plus ad-hoc ones. */
+  --shadow-1: 0 1px 2px rgba(25, 50, 56, 0.06);
+  --shadow-2: 0 2px 8px rgba(25, 50, 56, 0.08);
+  --shadow-3: 0 8px 24px rgba(25, 50, 56, 0.14);
+
+  /* ---------- layers ----------
+     One ladder, down from 13 values. Never write a raw z-index again. */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-header: 100;
+  --z-sheet: 200;
+  --z-toast: 300;
+  --z-skip: 400;
+
+  /* ---------- motion ---------- */
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --fast: 0.15s;
+  --normal: 0.24s;
+}
+
+/* Respect the operating system's contrast preference: darken the quiet greys so the app stays
+   readable for people who need it. */
+@media (prefers-contrast: more) {
+  :root {
+    --muted: #3d4d4f;
+    --placeholder: #566467;
+    --line: #b9cdd1;
+    --line-strong: #8fa8ad;
+  }
+}

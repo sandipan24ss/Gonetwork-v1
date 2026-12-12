@@ -1,4 +1,4 @@
-import { authenticate, authError, report } from "./core.js";
+import { auth, authenticate, authError, report, onTabResumed } from "./core.js";
 
 /* Same signup path as home / post / messages / group-buys: authenticate() creates the
    Firebase account, sets the display name AND writes /users/{uid} through the backend,
@@ -195,6 +195,17 @@ const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (e.data === "close-auth-sheet") close();
   });
 })();
+
+/* The tab came back. This page reads nothing from the database, so there is no list to re-ask;
+   what goes stale after a sleep is the login session it is about to use. Nothing is signed out and
+   no form is reset - the token is only refreshed in the background. */
+onTabResumed(() => {
+  const current = auth && auth.currentUser;
+  if (!current || typeof current.getIdToken !== "function") return;
+  const asking = current.getIdToken(true);
+  if (asking && typeof asking.catch === "function")
+    asking.catch((e) => report("landing: could not refresh the login token", e));
+});
 
 /* Pause / play animation (WCAG 2.2.2) */
 document.getElementById("motionBtn").addEventListener("click", (e) => {

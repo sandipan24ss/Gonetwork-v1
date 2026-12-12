@@ -14,11 +14,11 @@
   position: fixed;
   left: 12px;
   top: -64px;
-  z-index: 300;
-  padding: 12px 18px;
-  border-radius: 10px;
-  background: #0b2a30;
-  color: #fff;
+  z-index: var(--z-toast);
+  padding: var(--space-3) 18px;
+  border-radius: var(--radius-md);
+  background: var(--teal);
+  color: var(--surface);
   font-weight: 700;
   text-decoration: none;
 }
@@ -26,12 +26,12 @@
   top: 12px;
 }
 :focus-visible {
-  outline: 3px solid var(--focus, #0b57d0) !important;
+  outline: 3px solid var(--focus, var(--teal)) !important;
   outline-offset: 2px !important;
 }
 .sheet :focus-visible,
 .modal :focus-visible {
-  outline-color: #0b57d0 !important;
+  outline-color: var(--teal) !important;
 }
 button.profile-option {
   width: 100%;
@@ -66,13 +66,13 @@ body.sheet-open .sheet {
   position: fixed;
   right: 14px;
   bottom: 14px;
-  z-index: 80;
+  z-index: var(--z-header);
   min-height: 44px;
-  padding: 10px 16px;
-  border-radius: 999px;
-  border: 1px solid #7db6ff;
-  background: #0a2257;
-  color: #fff;
+  padding: var(--space-3) 16px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--teal-wash);
+  background: var(--teal);
+  color: var(--surface);
   font:
     600 13px Inter,
     system-ui,
@@ -103,8 +103,8 @@ a.nav-btn {
 /* Loading skeletons + "checking login" panel */
 .skel {
   display: block;
-  border-radius: 10px;
-  background: linear-gradient(90deg, #e1eae9 25%, #f0f5f4 50%, #e1eae9 75%);
+  border-radius: var(--radius-md);
+  background: linear-gradient(90deg, var(--skel-a) 25%, var(--skel-b) 37%, var(--skel-a) 63%);
   background-size: 200% 100%;
   animation: skel 1.3s ease-in-out infinite;
 }
@@ -115,28 +115,28 @@ a.nav-btn {
 }
 .skel-line {
   height: 14px;
-  margin: 10px 0;
+  margin: var(--space-3) 0;
 }
 .skel-title {
   height: 24px;
   width: 65%;
-  margin: 4px 0 16px;
+  margin: var(--space-1) 0 16px;
 }
 .skel-btn {
   display: inline-block;
   width: 104px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
 }
 .skel-circle {
   border-radius: 50%;
   flex: none;
 }
 .skel-card {
-  background: #fff;
-  border: 1px solid #e9f0ef;
-  border-radius: 23px;
-  padding: 23px;
+  background: var(--surface);
+  border: 1px solid var(--soft);
+  border-radius: var(--radius-lg);
+  \1: var(--space-6);
 }
 .skel-stack {
   display: flex;
@@ -148,12 +148,12 @@ a.nav-btn {
   display: flex;
   align-items: center;
   gap: 13px;
-  padding: 10px 16px;
+  padding: var(--space-3) 16px;
 }
 .skel-bubble {
   height: 38px;
   width: 55%;
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   margin-top: 12px;
   align-self: flex-start;
 }
@@ -164,9 +164,9 @@ a.nav-btn {
 .auth-checking {
   max-width: 420px;
   margin: 0 auto;
-  padding: 40px 22px;
-  color: #5d6f71;
-  font-size: 14px;
+  padding: var(--space-8) 22px;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 /* comfortable tap targets (44px) */
 .category-btn,
@@ -182,16 +182,16 @@ a.nav-btn {
 }
 .feed-note {
   text-align: center;
-  font-size: 13px;
-  color: #5d6f71;
-  margin: 8px 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  margin: var(--space-2) 0 0;
 }
 
 .confirm-body {
   margin: 0 0 18px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: #5d6f71;
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--muted);
 }
 .confirm-actions {
   display: flex;
@@ -200,22 +200,22 @@ a.nav-btn {
 }
 .confirm-actions button {
   min-height: 44px;
-  padding: 10px 18px;
-  border-radius: 12px;
-  border: 1px solid #e2ecea;
-  background: #fff;
+  padding: var(--space-3) 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
   font: 600 14px inherit;
-  color: #193238;
+  color: var(--ink);
   cursor: pointer;
 }
 .confirm-actions .confirm-ok {
-  background: #0b6b74;
-  border-color: #0b6b74;
-  color: #fff;
+  background: var(--teal);
+  border-color: var(--teal);
+  color: var(--surface);
 }
 .confirm-actions .confirm-ok.danger {
-  background: #c0392b;
-  border-color: #c0392b;
+  background: var(--danger);
+  border-color: var(--danger);
 }
 
 /* comfortable targets for the remaining small controls */
@@ -239,12 +239,12 @@ a.nav-btn {
 .net-banner {
   position: fixed;
   inset: 0 0 auto 0;
-  z-index: 400;
+  z-index: var(--z-skip);
   margin: 0;
   padding: 0;
   min-height: 0;
-  background: #8a3b12;
-  color: #fff;
+  background: var(--danger);
+  color: var(--surface);
   font:
     600 13px/1 Inter,
     system-ui,
@@ -254,10 +254,20 @@ a.nav-btn {
   transition: padding 0.2s ease;
 }
 html[data-net="offline"] .net-banner {
-  padding: 10px 14px;
+  padding: var(--space-3) 14px;
 }
 html[data-net="offline"] body {
   padding-top: 38px;
+}
+/* A message that is NOT the offline notice (the resume flow's "Reconnecting…", or a socket-down
+   message from session.js) has no data-net attribute to key off, so it is keyed off the text
+   itself. Same height as the offline case: the two can replace each other without the page
+   jumping, and neither one covers the header. */
+body:has(> .net-banner:not(:empty)) {
+  padding-top: 38px;
+}
+.net-banner:not(:empty) {
+  padding: var(--space-3) 14px;
 }
 
 /* ---------- dealer badges, product pictures, uploader, status tracker, admin ----------
@@ -271,9 +281,9 @@ html[data-net="offline"] body {
   gap: 3px;
   margin-left: 6px;
   padding: 1px 6px;
-  border-radius: 999px;
-  background: #066f87;
-  color: #fff;
+  border-radius: var(--radius-full);
+  background: var(--teal);
+  color: var(--surface);
   font:
     700 10px/1.6 Inter,
     system-ui,
@@ -282,19 +292,19 @@ html[data-net="offline"] body {
   vertical-align: 1px;
 }
 .role-tag.dealer {
-  background: #e6f6fa;
-  color: #04566a;
-  border-color: #9fd8e6;
+  background: var(--soft);
+  color: var(--teal);
+  border-color: var(--teal-wash);
 }
 .profile-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin: 6px 0 0;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: #e6f6fa;
-  color: #04566a;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-1) 10px;
+  border-radius: var(--radius-full);
+  background: var(--soft);
+  color: var(--teal);
   font:
     600 12px/1.5 Inter,
     system-ui,
@@ -309,15 +319,15 @@ html[data-net="offline"] body {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 8px;
-  margin: 10px 0 2px;
+  margin: var(--space-3) 0 2px;
 }
 .post-image {
   display: block;
   aspect-ratio: 4 / 3;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   overflow: hidden;
-  background: #f1f5f7;
-  border: 1px solid #e2eaee;
+  background: var(--soft);
+  border: 1px solid var(--line);
 }
 .post-image img {
   width: 100%;
@@ -339,7 +349,7 @@ html[data-net="offline"] body {
 }
 /* a picture that fails to load shows a neutral tile instead of a broken-image icon */
 .post-image.broken {
-  background: #eef3f6
+  background: var(--soft)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a7b3' stroke-width='1.6'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M3 16l5-5 4 4 3-3 6 6'/%3E%3C/svg%3E")
     center / 40% no-repeat;
 }
@@ -347,16 +357,16 @@ html[data-net="offline"] body {
   display: none;
 }
 .post-image:focus-visible {
-  outline: 3px solid #066f87;
+  outline: 3px solid var(--teal);
   outline-offset: 2px;
 }
 
 /* uploader, used on the dealer page (and post.html when a dealer posts) */
 .uploader {
   border: 1px dashed #c7d5db;
-  border-radius: 14px;
-  padding: 14px;
-  background: #fbfdfe;
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  background: var(--skel-a);
 }
 .uploader-row {
   display: flex;
@@ -367,26 +377,26 @@ html[data-net="offline"] body {
 .uploader input[type="file"] {
   flex: 1 1 220px;
   min-height: 44px;
-  padding: 10px;
+  padding: var(--space-3);
   border: 1px solid #d6e0e5;
-  border-radius: 10px;
-  background: #fff;
+  border-radius: var(--radius-md);
+  background: var(--surface);
   font: inherit;
 }
 .uploader-status {
   min-height: 1.4em;
-  margin: 8px 0 0;
-  color: #4b6470;
-  font-size: 13px;
+  margin: var(--space-2) 0 0;
+  color: var(--teal);
+  font-size: var(--text-sm);
 }
 .uploader-status.error {
-  color: #a3231b;
+  color: var(--danger);
 }
 .thumbs {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 12px 0 0;
+  margin: var(--space-3) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -394,10 +404,10 @@ html[data-net="offline"] body {
   position: relative;
   width: 96px;
   height: 96px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   overflow: hidden;
-  border: 1px solid #e2eaee;
-  background: #f1f5f7;
+  border: 1px solid var(--line);
+  background: var(--skel-a);
 }
 .thumb img {
   width: 100%;
@@ -413,15 +423,15 @@ html[data-net="offline"] body {
   height: 28px;
   min-width: 28px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: rgba(12, 26, 32, 0.72);
-  color: #fff;
-  font-size: 16px;
-  line-height: 1;
+  color: var(--surface);
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
   cursor: pointer;
 }
 .thumb-x:focus-visible {
-  outline: 3px solid #fff;
+  outline: 3px solid var(--surface);
   outline-offset: -4px;
 }
 
@@ -429,37 +439,37 @@ html[data-net="offline"] body {
 .dealer-tracker {
   display: grid;
   gap: 10px;
-  padding: 14px;
-  border: 1px solid #e2eaee;
-  border-radius: 14px;
-  background: #fff;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 .tracker-head {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 .tracker-dot {
   width: 10px;
   height: 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: #b6c4ca;
 }
 .tracker-dot.pending {
-  background: #d98324;
+  background: var(--danger);
 }
 .tracker-dot.approved {
-  background: #1f8a4c;
+  background: var(--teal);
 }
 .tracker-dot.rejected {
-  background: #b3261e;
+  background: var(--danger);
 }
 .tracker-note {
   margin: 0;
-  color: #4b6470;
-  font-size: 13px;
+  color: var(--teal);
+  font-size: var(--text-sm);
 }
 .dealer-cta {
   justify-self: start;
@@ -467,9 +477,9 @@ html[data-net="offline"] body {
   align-items: center;
   min-height: 44px;
   padding: 0 18px;
-  border-radius: 12px;
-  background: #066f87;
-  color: #fff;
+  border-radius: var(--radius-md);
+  background: var(--teal);
+  color: var(--surface);
   font:
     600 14px/1 Inter,
     system-ui,
@@ -477,13 +487,13 @@ html[data-net="offline"] body {
   text-decoration: none;
 }
 .dealer-cta.ghost {
-  background: #fff;
-  color: #066f87;
-  border: 1px solid #9fd8e6;
+  background: var(--surface);
+  color: var(--teal);
+  border: 1px solid var(--teal-wash);
   cursor: pointer;
 }
 .dealer-cta:focus-visible {
-  outline: 3px solid #04566a;
+  outline: 3px solid var(--teal);
   outline-offset: 2px;
 }
 
@@ -492,46 +502,46 @@ html[data-net="offline"] body {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
-  margin: 18px 0;
+  margin: var(--space-5) 0;
 }
 .stat-tile {
-  padding: 16px;
-  border: 1px solid #e2eaee;
-  border-radius: 14px;
-  background: #fff;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 .stat-tile strong {
   display: block;
-  font-size: 26px;
-  line-height: 1.2;
+  font-size: var(--text-xl);
+  line-height: var(--leading-tight);
 }
 .stat-tile span {
-  color: #4b6470;
-  font-size: 13px;
+  color: var(--teal);
+  font-size: var(--text-sm);
 }
 .admin-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 .admin-table th,
 .admin-table td {
-  padding: 10px 12px;
+  padding: var(--space-3) 12px;
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid #e8eff2;
+  border-bottom: 1px solid var(--soft);
 }
 .admin-table th {
-  font-size: 12px;
+  font-size: var(--text-xs);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #4b6470;
+  color: var(--teal);
 }
 .admin-table-wrap {
   overflow-x: auto;
-  border: 1px solid #e2eaee;
-  border-radius: 14px;
-  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 .proof-link {
   display: inline-flex;
@@ -542,7 +552,7 @@ html[data-net="offline"] body {
 
 .listing-list {
   list-style: none;
-  margin: 12px 0 0;
+  margin: var(--space-3) 0 0;
   padding: 0;
   display: grid;
   gap: 10px;
@@ -553,16 +563,16 @@ html[data-net="offline"] body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid #e2eaee;
-  border-radius: 14px;
-  background: #fff;
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 .listing-meta {
   display: block;
   margin-top: 2px;
-  color: #4b6470;
-  font-size: 13px;
+  color: var(--teal);
+  font-size: var(--text-sm);
 }
 .listing-actions {
   display: flex;
@@ -573,44 +583,44 @@ html[data-net="offline"] body {
    Shown when the shell loaded but the login state (or the database) never answered. It replaces an
    endless skeleton; it never blocks the rest of the page, and it always offers one clear action. */
 .boot-error {
-  margin: 18px auto;
+  margin: var(--space-5) auto;
   max-width: 560px;
-  padding: 18px 20px;
-  border: 1px solid #f0c9c9;
-  border-left: 4px solid #b3261e;
-  border-radius: 12px;
-  background: #fff6f6;
+  padding: var(--space-5) 20px;
+  border: 1px solid var(--danger);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--soft);
   color: #3a1d1d;
 }
 .boot-error h2 {
   margin: 0 0 6px;
-  font-size: 17px;
+  font-size: var(--text-md);
 }
 .boot-error p {
   margin: 0 0 10px;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
 }
 .boot-error .boot-hint {
-  margin: 10px 0 0;
-  font-size: 12.5px;
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-xs);
   color: #6b4c4c;
 }
 .boot-error .boot-retry {
   border: 0;
-  border-radius: 999px;
-  padding: 10px 18px;
+  border-radius: var(--radius-full);
+  padding: var(--space-3) 18px;
   font-weight: 700;
-  font-size: 14px;
-  color: #fff;
-  background: #066f87;
+  font-size: var(--text-sm);
+  color: var(--surface);
+  background: var(--teal);
   cursor: pointer;
 }
 .boot-error .boot-retry:hover {
-  background: #055a6d;
+  background: var(--teal);
 }
 /* the header location chip turns into an honest "Offline" label instead of a silent "Checking…" */
 #headerLocation.is-error {
-  color: #b3261e;
+  color: var(--danger);
   font-weight: 600;
 }

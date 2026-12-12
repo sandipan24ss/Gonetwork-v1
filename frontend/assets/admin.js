@@ -6,7 +6,7 @@
    This page can never grant itself admin rights. It only shows what the API agrees to return, and
    every action is a POST that re-checks the claim on the server. Nothing secret is stored here. */
 import { signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { auth, api, authError, report, watchAuth } from "./core.js";
+import { auth, api, authError, report, watchAuth, onTabResumed } from "./core.js";
 import {
   esc,
   createToast,
@@ -41,6 +41,7 @@ let unlocking = false;
 
 /* ---------- step 1: who is logged in ---------- */
 watchAuth((current) => {
+  if (window.GNSession && GNSession.clearError) GNSession.clearError();
   el.checking.style.display = "none";
   /* No login, or the login check failed: show the sign-in form. An error card here would leave the
      admin with nothing to tap, and the server is the only thing that can grant admin rights. */
@@ -146,6 +147,12 @@ function showDashboard() {
 async function loadAll() {
   await Promise.all([loadStats(), loadApplications(), loadReports(), loadPosts(), loadUsers()]);
 }
+
+/* The tab came back (or the browser came back online): the dashboard numbers were read once and
+   are stale. This is the same call the visible Refresh button makes. */
+onTabResumed(() => {
+  if (auth.currentUser) loadAll();
+});
 
 function busy(node, on) {
   if (!node) return;

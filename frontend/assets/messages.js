@@ -6,7 +6,18 @@ import {
   orderByChild,
   limitToLast,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
-import { db, api, authenticate, authError, report, watchAuth } from "./core.js";
+import {
+  db,
+  api,
+  authenticate,
+  authError,
+  report,
+  watchAuth,
+  connectionState,
+  reconnectNow,
+  onTabResumed,
+  onConnectionRestored,
+} from "./core.js";
 import {
   esc,
   initials,
@@ -38,7 +49,11 @@ let user = null;
 let chats = {}; // my inbox, live
 let current = null; // { id, uid, name, product }
 let stopMessages = null;
+const INBOX_TIMEOUT_MS = 12000;
+let inboxTimer = null;
+let inboxAnswered = false;
 let stopInbox = null;
+let threadTimer = null;
 let urlHandled = false;
 let loadedMessages = [];
 let messagesReady = false;
@@ -186,9 +201,34 @@ function openChat(chat, pushHistory) {
   renderThread();
   renderInbox();
 
+  subscribeThread(chat.id);
+  if (window.matchMedia("(min-width:800px)").matches) input.focus();
+  else $("headName").focus();
+}
+
+/* The open conversation's live listener. Kept in a function of its own because a resume has to
+   re-make it (a socket that died silently may never replay it) WITHOUT reopening the chat: reopening
+   would clear the draft in the input, throw away the messages already on screen and jump the scroll
+   position. This only swaps the subscription; everything the person can see stays exactly as it is. */
+function subscribeThread(chatId, keep = false) {
+  if (stopMessages) {
+    stopMessages();
+    stopMessages = null;
+  }
+  clearTimeout(threadTimer);
+  if (!keep) messagesReady = false; // a first open shows the skeleton; a resume keeps the thread
+  /* A socket that dies silently never calls back: without a deadline this page showed bubble
+     skeletons for ever and the resume path could not tell "loading" from "gave up". The deadline
+     only ever moves the page OUT of "loading" - it never throws anything away. */
+  threadTimer = setTimeout(() => {
+    if (messagesReady) return;
+    messagesReady = true;
+    renderThread();
+  }, INBOX_TIMEOUT_MS);
   stopMessages = onValue(
-    query(ref(db, `chats/${chat.id}/messages`), orderByChild("created"), limitToLast(200)),
+    query(ref(db, `chats/${chatId}/messages`), orderByChild("created"), limitToLast(200)),
     (snap) => {
+      clearTimeout(threadTimer);
       const list = [];
       snap.forEach((child) => {
         const v = child.val();
@@ -200,14 +240,13 @@ function openChat(chat, pushHistory) {
       markRead();
     },
     (err) => {
+      clearTimeout(threadTimer);
       console.error(err);
       messagesReady = true;
       renderThread();
       toast("Couldn't load this chat.", "error");
     },
   );
-  if (window.matchMedia("(min-width:800px)").matches) input.focus();
-  else $("headName").focus();
 }
 
 /* The badge comes from what the page already knows (the post someone arrived from carries the
@@ -351,11 +390,20 @@ function markRead() {
   if (!current || !user) return;
   const entry = chats[current.id];
   if (!entry || !entry.unread) return;
-  if (markingRead || readClearedFor === current.id) return; // one request per conversation
-  readClearedFor = current.id;
+  /* One request per conversation was too strict: a message arriving WHILE the chat is open puts
+     the flag back, and the guard then blocked the request for the rest of the visit, so the badge
+     stayed lit. The guard now keys on the message it cleared - a newer lastTime is a new reason to
+     ask, the same one is not. */
+  const stamp = entry.lastTime || 0;
+  if (markingRead) return;
+  if (readClearedFor && readClearedFor.id === current.id && readClearedFor.stamp >= stamp) return;
+  readClearedFor = { id: current.id, stamp, uid: current.uid };
   markingRead = true;
   api("/messages/read", { to: current.uid })
-    .catch(() => {})
+    .catch(() => {
+      /* the clear did not happen: drop the stamp so the next snapshot tries again */
+      if (readClearedFor && readClearedFor.id === current.id) readClearedFor = null;
+    })
     .finally(() => {
       markingRead = false;
     });
@@ -509,6 +557,49 @@ async function handleUrl() {
   );
 }
 
+/* Loads (or reloads) the inbox. A function so a timeout can offer "Try again" without a page
+   reload: the database listener is a live subscription, so re-asking is safe and cheap. */
+/* `keep` = the inbox is already on screen (a resume). The rows stay until the fresh snapshot
+   replaces them; only a first load shows the skeleton. Replacing a readable list with a shimmer on
+   every return is why a resumed tab looked like it had "stopped loading". */
+function loadInbox(keep = false) {
+  if (!user) return;
+  if (stopInbox) {
+    stopInbox();
+    stopInbox = null;
+  }
+  const keeping = keep === true && Object.keys(chats).length > 0;
+  inboxAnswered = false;
+  if (!keeping) listEl.innerHTML = skeletonRows();
+  /* No deadline meant a silent database left this skeleton up for ever. */
+  clearTimeout(inboxTimer);
+  inboxTimer = setTimeout(() => {
+    if (inboxAnswered) return;
+    if (keeping) return; // something usable is on screen: do not replace it with an error
+    const down = connectionState() === "down";
+    listEl.innerHTML = down
+      ? '<div class="empty"><h3>Couldn\'t load messages</h3><p>The connection to the database dropped. Reconnect to load your chats again — nothing is lost.</p><button type="button" class="btn btn-main" data-action="reconnectData">Reconnect</button></div>'
+      : '<div class="empty"><h3>Couldn\'t load messages</h3><p>The database did not answer in time. Check your internet connection.</p><button type="button" class="btn btn-main" data-action="retryInbox">Try again</button></div>';
+  }, INBOX_TIMEOUT_MS);
+  stopInbox = onValue(
+    ref(db, "userChats/" + user.uid),
+    (snap) => {
+      inboxAnswered = true;
+      clearTimeout(inboxTimer);
+      chats = snap.val() || {};
+      renderInbox();
+      if (current) markRead();
+      handleUrl();
+    },
+    (err) => {
+      inboxAnswered = true;
+      clearTimeout(inboxTimer);
+      console.error(err);
+      listEl.innerHTML = `<div class="empty"><h3>Couldn't load messages</h3><p>Check your internet connection and the Firebase database rules, then refresh.</p></div>`;
+    },
+  );
+}
+
 /* ---------- LOGIN STATE ---------- */
 watchAuth(async (current_) => {
   if (!current_ && GNSession.status.auth === "failed") {
@@ -524,6 +615,7 @@ watchAuth(async (current_) => {
   }
   user = current_;
   $("authChecking").style.display = "none"; // login state is now known
+  clearTimeout(inboxTimer);
   if (stopInbox) {
     stopInbox();
     stopInbox = null;
@@ -546,20 +638,7 @@ watchAuth(async (current_) => {
   app.style.display = "grid";
   app.style.visibility = "visible";
 
-  listEl.innerHTML = skeletonRows();
-  stopInbox = onValue(
-    ref(db, "userChats/" + user.uid),
-    (snap) => {
-      chats = snap.val() || {};
-      renderInbox();
-      if (current) markRead();
-      handleUrl();
-    },
-    (err) => {
-      console.error(err);
-      listEl.innerHTML = `<div class="empty"><h3>Couldn't load messages</h3><p>Check your internet connection and the Firebase database rules, then refresh.</p></div>`;
-    },
-  );
+  loadInbox();
 });
 
 /* ---------- LOGIN / SIGN UP FORM ---------- */
@@ -610,6 +689,50 @@ thread.addEventListener("click", (event) => {
   const id = el.dataset.arg;
   if (el.dataset.action === "retry") retry(id);
   else if (el.dataset.action === "discard") discardFailed(id, el);
+});
+
+/* "Try again" in the inbox error state: a failed read is recoverable without a reload */
+listEl.addEventListener("click", (event) => {
+  const retry = event.target.closest('[data-action="retryInbox"]');
+  if (retry) {
+    loadInbox();
+    return;
+  }
+  const reconnect = event.target.closest('[data-action="reconnectData"]');
+  if (reconnect) {
+    reconnect.disabled = true;
+    reconnect.textContent = "Reconnecting…";
+    if (!reconnectNow()) location.reload();
+    setTimeout(loadInbox, 1500);
+  }
+});
+
+/* the socket returning is not the same as the browser coming back online: re-ask when it does */
+onConnectionRestored(() => {
+  if (user && !Object.keys(chats).length) loadInbox();
+});
+
+/* The tab came back. Two things go stale while a phone sleeps: the inbox, and the OPEN
+   conversation's listener (the SDK may never replay it on a socket that died silently). Both are
+   re-subscribed, which is safe: each one cancels its previous subscription first. */
+onTabResumed((plan) => {
+  if (!user) return;
+  if (!plan || !plan.refetch) return; // a short switch: nothing went stale, touch nothing
+  loadInbox(true); // keep what is on screen until the fresh snapshot arrives
+  if (!current) {
+    renderInbox();
+    return;
+  }
+  /* Re-subscribe the open conversation, in place. NOT openChat(): that clears the composer, drops
+     the already-loaded messages and re-anchors the scroll - a resume must not throw away a
+     half-typed reply. Only the listener is replaced; the draft, the messages and the scroll
+     position are carried over, and the next snapshot is applied by the existing renderer. */
+  const scroll = thread.scrollTop;
+  const atBottom =
+    thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120 || !thread.dataset.ready;
+  subscribeThread(current.id, true); // true = keep loadedMessages and the draft, swap only the listen
+  renderThread();
+  thread.scrollTop = atBottom ? thread.scrollHeight : scroll;
 });
 
 /* keep "5m / 2h" labels fresh */

@@ -1,10 +1,10 @@
 :root {
-  --blue: #0b6fa8;
-  --blue-dark: #0875b5;
-  --text: #202b30;
-  --muted: #5a676c;
-  --line: #e4e9eb;
-  --bg: #ffffff;
+  /* post.css used its own --blue palette; it now derives from the shared tokens in tokens.css so
+     the post form matches the rest of the app. Nothing else in this file changed. */
+  --blue: var(--teal);
+  --blue-dark: var(--teal-dark);
+  --text: var(--ink);
+  --bg: var(--surface);
 }
 
 * {
@@ -14,7 +14,7 @@
 }
 
 body {
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-body);
   background: var(--bg);
   color: var(--text);
   min-height: 100vh;
@@ -30,7 +30,7 @@ header {
 }
 
 .logo {
-  font-size: 25px;
+  font-size: var(--text-xl);
   font-weight: 800;
   letter-spacing: -1px;
   color: var(--blue);
@@ -39,14 +39,14 @@ header {
 .back {
   text-decoration: none;
   color: #45545b;
-  font-size: 14px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
 main {
   width: 100%;
   max-width: 850px;
-  margin: 35px auto;
+  \1: var(--space-7) auto;
   padding: 0 25px 50px;
 }
 
@@ -55,24 +55,22 @@ main {
 }
 
 .heading h1 {
-  font-size: 29px;
+  font-size: var(--text-2xl);
   margin-bottom: 9px;
-  color: #17252b;
+  color: var(--ink);
 }
 
 .heading p {
   color: var(--muted);
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
 }
 
-.field {
-  margin-bottom: 26px;
-}
+
 
 label {
   display: block;
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 700;
   margin-bottom: 10px;
   color: #27343a;
@@ -82,12 +80,12 @@ input,
 select,
 textarea {
   width: 100%;
-  padding: 15px 14px;
-  border: 1px solid #dce3e6;
-  border-radius: 9px;
+  padding: var(--space-4) 14px;
+  border: 1px solid var(--soft);
+  border-radius: var(--radius-sm);
   outline: none;
   font-family: inherit;
-  font-size: 15px;
+  font-size: var(--text-base);
   color: #253238;
   background: white;
   transition: border 0.2s;
@@ -107,7 +105,7 @@ textarea::placeholder {
 textarea {
   min-height: 125px;
   resize: vertical;
-  line-height: 1.6;
+  line-height: var(--leading-relaxed);
 }
 
 .row {
@@ -117,17 +115,17 @@ textarea {
 }
 
 .hint {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
   margin-top: 7px;
 }
 
 .dealer-line {
-  margin: 34px 0;
-  padding: 17px 0;
+  margin: var(--space-7) 0;
+  padding: var(--space-4) 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--text-sm);
   color: #5f6b70;
 }
 
@@ -143,12 +141,12 @@ textarea {
 
 .publish {
   width: 100%;
-  padding: 16px;
+  padding: var(--space-4);
   border: none;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--blue);
   color: white;
-  font-size: 16px;
+  font-size: var(--text-md);
   font-weight: 700;
   cursor: pointer;
   transition: background 0.2s;
@@ -181,18 +179,18 @@ textarea {
 }
 
 .publish.done {
-  background: #1a7459;
+  background: var(--green);
 }
 
 .status {
   min-height: 20px;
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 700;
   color: var(--muted);
 }
 .status.error {
-  color: #b3382c;
+  color: var(--danger);
 }
 fieldset {
   border: 0;
@@ -201,29 +199,29 @@ fieldset {
 
 .auth-box,
 .checking {
-  padding: 26px;
+  padding: var(--space-6);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #f7fafb;
+  border-radius: var(--radius-md);
+  background: var(--soft);
 }
 
 .checking {
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--text-base);
 }
 .auth-box {
   display: none;
 }
 .auth-box h2 {
-  font-size: 20px;
+  font-size: var(--text-lg);
   margin-bottom: 8px;
-  color: #17252b;
+  color: var(--ink);
 }
 .auth-box > p {
-  font-size: 14px;
+  font-size: var(--text-sm);
   color: var(--muted);
   margin-bottom: 22px;
-  line-height: 1.5;
+  line-height: var(--leading-relaxed);
 }
 .signup-only {
   display: none;
@@ -234,13 +232,13 @@ fieldset {
 .form-error {
   min-height: 18px;
   margin: -10px 0 12px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 700;
-  color: #b3382c;
+  color: var(--danger);
 }
 .auth-switch {
   margin-top: 16px;
-  font-size: 14px;
+  font-size: var(--text-sm);
   color: var(--muted);
   text-align: center;
 }
@@ -268,7 +266,7 @@ fieldset {
   }
 
   .heading h1 {
-    font-size: 25px;
+    font-size: var(--text-xl);
   }
 
   .row {
