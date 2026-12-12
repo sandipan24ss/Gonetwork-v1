@@ -77,6 +77,8 @@ ROUTES = {
     "/api/group-buys/leave": logic.leave_group,
     "/api/group-buys/close": logic.close_group,
     "/api/group-buys/chat/send": logic.send_group_message,
+    "/api/nearby/location": logic.nearby_location,
+    "/api/nearby/search": logic.nearby_search,
     # ---- added: dealer system, images, admin dashboard (new routes only, nothing renamed) ----
     "/api/dealer/apply": dealer.apply_dealer,
     "/api/dealer/withdraw": dealer.withdraw_application,
