@@ -43,3 +43,92 @@
 .nearby-workspace .nearby-step,.nearby-workspace .nearby-location-copy,.nearby-workspace .nearby-help,.nearby-privacy{display:none!important}
 .nearby-workspace .nearby-card-divider{margin:18px 0}
 .nearby-results-heading{margin-top:18px}
+
+
+/* Mobile viewport hardening: remove the browser's default body margin and make
+   padded 100%-width containers measure inside the viewport, not beyond it. */
+html,
+body {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+.nearby-header,
+.nearby-main,
+.nearby-main > *,
+.nearby-workspace,
+.nearby-location-controls,
+.nearby-search-controls,
+.nearby-results-heading,
+.nearby-results,
+.nearby-post,
+.nearby-empty {
+  min-width: 0;
+  max-width: 100%;
+}
+.nearby-main {
+  width: 100%;
+  margin-inline: auto;
+}
+.nearby-workspace {
+  width: 100%;
+}
+.nearby-location-controls > *,
+.nearby-search-controls form > *,
+.nearby-fields > *,
+.nearby-results > * {
+  min-width: 0;
+}
+.nearby-location input,
+.nearby-search-controls input,
+.nearby-search-controls select,
+.nearby-actions button,
+.nearby-search-button {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.nearby-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 620px) {
+  .nearby-header {
+    width: 100%;
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+  .nearby-main {
+    width: 100%;
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+  .nearby-workspace {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .nearby-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .nearby-location input,
+  .nearby-search-controls input,
+  .nearby-search-controls select {
+    width: 100%;
+    font-size: 16px;
+  }
+  .nearby-actions {
+    width: 100%;
+    min-width: 0;
+  }
+  .nearby-actions button {
+    flex: 1 1 0;
+  }
+}
