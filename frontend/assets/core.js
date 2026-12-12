@@ -38,7 +38,7 @@ const firebaseConfig = {
   measurementId: "G-CEM4SLJDZ9",
 };
 
-const DEFAULT_API_BASE = "https://gonetwork-backend.vercel.app"; // no "/" at the end
+const DEFAULT_API_BASE = "https://backend-nine-gules-nv2oc8a7yp.vercel.app"; // no "/" at the end
 /* Dev only: on localhost you may run  localStorage.setItem("gn_api_base","http://localhost:8000")
    to test against another backend. Never honoured on the live site. */
 const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
