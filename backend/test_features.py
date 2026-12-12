@@ -636,7 +636,7 @@ def test_graph_of_routes_is_additive(monkeypatch, tmp_path):
     assert "/api/admin/stats" in main.ROUTES
     # 15 original + 16 dealer/admin dashboard + 1 one-off membership-index backfill
     # (the picture upload is registered separately). /api/images/confirm removed: 33 -> 32.
-    assert len(main.ROUTES) == 15 + 16 + 1
+    assert len(main.ROUTES) == 15 + 16 + 1 + 2  # two nearby discovery endpoints
     assert "/api/images/confirm" not in main.ROUTES, "the URL-registration route must be gone"
     paths = {r.path for r in main.app.routes}
     assert "/api/images/upload" in paths
