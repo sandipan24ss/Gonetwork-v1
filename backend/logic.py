@@ -541,3 +541,100 @@ def send_group_message(store, user, data):
         "from": user["uid"], "name": str(name or _display_name(store, user))[:60],
         "text": body, "created": now})
     return {"id": key, "created": now}
+
+
+# --------------------------------------------------------------------------- nearby discovery
+
+
+def nearby_location(store, user, data):
+    """Read, save or remove the signed-in user's explicitly opted-in approximate location."""
+    data = core.require_dict(data)
+    action = data.get("action", "status")
+    uid = user["uid"]
+    if action == "status":
+        row = store.get(f"nearbyLocations/{uid}")
+        if not isinstance(row, dict):
+            return {"saved": False}
+        return {"saved": True, "area": row.get("area", "")}
+    _begin(store, user, "nearby")
+    if action == "remove":
+        store.delete(f"nearbyLocations/{uid}")
+        return {"ok": True, "saved": False}
+    if action != "save":
+        raise ValidationError("Choose a valid location action.")
+    lat, lon = data.get("latitude"), data.get("longitude")
+    if isinstance(lat, bool) or not isinstance(lat, (int, float)) or not -90 <= lat <= 90:
+        raise ValidationError("Your location could not be verified.")
+    if isinstance(lon, bool) or not isinstance(lon, (int, float)) or not -180 <= lon <= 180:
+        raise ValidationError("Your location could not be verified.")
+    area = core.text(data.get("area"), "Area", min_len=2, max_len=80, required=False) or "Nearby area"
+    # Store rounded coordinates (~100 m granularity); raw GPS values are discarded immediately.
+    # Coordinates are used only server-side and are never returned by status or search.
+    row = {"latitude": round(float(lat), 3), "longitude": round(float(lon), 3),
+           "area": area, "updated": core.now_ms(), "consent": True}
+    store.set(f"nearbyLocations/{uid}", row)
+    return {"ok": True, "saved": True, "area": area}
+
+
+def _distance_km(a_lat, a_lon, b_lat, b_lon):
+    from math import asin, cos, radians, sin, sqrt
+    lat1, lat2 = radians(a_lat), radians(b_lat)
+    dlat, dlon = radians(b_lat - a_lat), radians(b_lon - a_lon)
+    value = sin(dlat / 2) ** 2 + cos(lat1) * cos(lat2) * sin(dlon / 2) ** 2
+    return 6371.0 * 2 * asin(min(1.0, sqrt(value)))
+
+
+def nearby_search(store, user, data):
+    """Find nearby opted-in users, then return only their matching posts."""
+    data = core.require_dict(data)
+    _begin(store, user, "nearby")
+    mine = store.get(f"nearbyLocations/{user['uid']}")
+    if not isinstance(mine, dict):
+        raise ValidationError("Save your location first to search nearby.")
+    product = core.text(data.get("product"), "Product", min_len=2, max_len=80, required=False)
+    category = core.text(data.get("category"), "Category", max_len=60, required=False)
+    if category and category not in core.CATEGORIES:
+        raise ValidationError("Choose a valid category.")
+    radius = core.whole(data.get("radius", 50), "Distance", 1, 100)
+    if radius not in (10, 25, 50, 69, 100):
+        raise ValidationError("Choose 10, 25, 50, 69 or 100 km.")
+    locations = store.get("nearbyLocations")
+    if not isinstance(locations, dict):
+        return {"results": [], "count": 0}
+    nearby = {}
+    for uid, row in locations.items():
+        if uid == user["uid"] or not isinstance(row, dict) or row.get("consent") is False:
+            continue
+        try:
+            distance = _distance_km(float(mine["latitude"]), float(mine["longitude"]),
+                                    float(row["latitude"]), float(row["longitude"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if distance <= radius:
+            nearby[uid] = (distance, str(row.get("area") or "Nearby area")[:80])
+    if not nearby:
+        return {"results": [], "count": 0}
+    rows = store.recent("posts", 500)
+    results = []
+    query = product.casefold()
+    for post_id, post in (rows.items() if isinstance(rows, dict) else []):
+        if not isinstance(post, dict) or post.get("uid") not in nearby:
+            continue
+        if category and str(post.get("category", "")).casefold() != category.casefold():
+            continue
+        haystack = " ".join(str(post.get(k) or "") for k in ("product", "details", "category")).casefold()
+        if query and query not in haystack:
+            continue
+        distance, area = nearby[post["uid"]]
+        results.append({
+            "id": post_id, "uid": post.get("uid"),
+            "author": str(post.get("author") or "GoNetwork user")[:80],
+            "type": post.get("type", "Buyer"), "verified": bool(post.get("verified")),
+            "category": post.get("category", ""), "product": post.get("product", ""),
+            "location": post.get("location", ""), "details": post.get("details", ""),
+            "targetPrice": post.get("targetPrice", ""), "images": post.get("images", []),
+            "created": post.get("created", 0), "distanceKm": round(distance, 1),
+            "nearbyArea": area,
+        })
+    results.sort(key=lambda item: (item["distanceKm"], -(item["created"] or 0)))
+    return {"results": results[:60], "count": min(len(results), 60)}
