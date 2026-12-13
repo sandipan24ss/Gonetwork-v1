@@ -123,6 +123,68 @@
     if (taps.length >= 5) showPanel();
   });
 
+
+
+  /* ---------- navigation recovery ----------
+     A page-to-page link normally unloads this document immediately. If the browser gets stuck
+     during that transition, the old page stays visible and the user has no obvious way forward.
+     SPA tabs are handled too: if their active page changes, this fallback quietly cancels. */
+  var navigationTimer = null;
+  var navigationPage = "";
+  function activePageId() {
+    var active = document.querySelector(".page.active");
+    return active ? active.id : "";
+  }
+  function clearNavigationFallback() {
+    clearTimeout(navigationTimer);
+    navigationTimer = null;
+    var banner = document.getElementById("netStatus");
+    if (banner && banner.getAttribute("data-gn-owner") === "navigation") {
+      banner.textContent = "";
+      banner.removeAttribute("data-gn-owner");
+      banner.classList.remove("net-banner-action");
+    }
+  }
+  function armNavigationFallback() {
+    clearTimeout(navigationTimer);
+    navigationPage = activePageId();
+    navigationTimer = setTimeout(function () {
+      navigationTimer = null;
+      if (navigationPage && activePageId() !== navigationPage) return;
+      if (navigator.onLine === false) return;
+      var banner = document.getElementById("netStatus");
+      if (!banner || (banner.textContent && banner.getAttribute("data-gn-owner") !== "navigation")) return;
+      banner.textContent = "Page not opening? ";
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "net-retry";
+      button.textContent = "Reload";
+      button.addEventListener("click", function () {
+        log("navigation recovery: user chose reload");
+        location.reload();
+      });
+      banner.appendChild(button);
+      banner.setAttribute("data-gn-owner", "navigation");
+      banner.classList.add("net-banner-action");
+    }, 5500);
+  }
+  document.addEventListener("click", function (event) {
+    var target = event.target && event.target.closest ? event.target.closest("a[href], .bottom-nav button.nav-btn") : null;
+    if (!target) return;
+    if (target.matches("a[href]")) {
+      var destination;
+      try {
+        destination = new URL(target.href, location.href);
+      } catch (e) {
+        return;
+      }
+      if (destination.origin !== location.origin || destination.pathname === location.pathname) return;
+    }
+    armNavigationFallback();
+  }, true);
+  window.addEventListener("pagehide", clearNavigationFallback);
+  window.addEventListener("pageshow", clearNavigationFallback);
+
   /* ---------- stuck detector ----------
      The failure is "the page is on screen but still showing loading placeholders". Whatever the
      cause underneath (dead socket, hung login, a promise that never settled), the visible symptom is
