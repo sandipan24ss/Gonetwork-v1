@@ -162,9 +162,25 @@
       button.className = "net-retry";
       button.textContent = "Open page";
       button.addEventListener("click", function () {
-        log("navigation recovery: opening intended destination");
-        if (navigationTarget) location.assign(navigationTarget);
-        else location.reload();
+        var destination = navigationTarget;
+        if (!destination) {
+          location.reload();
+          return;
+        }
+        button.disabled = true;
+        button.textContent = "Reconnecting…";
+        log("navigation recovery: running resume recovery before opening destination");
+        var recovery;
+        try {
+          recovery = typeof window.GNRecoverNow === "function" ? window.GNRecoverNow() : null;
+        } catch (e) {
+          log("navigation recovery failed to start: " + e);
+        }
+        Promise.resolve(recovery).catch(function (e) {
+          log("navigation recovery did not complete: " + e);
+        }).then(function () {
+          location.assign(destination);
+        });
       });
       banner.appendChild(button);
       banner.setAttribute("data-gn-owner", "navigation");
