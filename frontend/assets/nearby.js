@@ -29,14 +29,17 @@ async function refreshLocation() {
     savedLocation = !!status.saved;
     if (status.saved) {
       areaInput.value = status.area || "";
-      locationStatus.textContent = "Saved for nearby discovery · " + (status.area || "Approximate area");
+      locationStatus.textContent = "Location saved · " + (status.area || "Approximate area") + " · Nearby search is ready.";
       byId("removeLocation").hidden = false;
     } else {
       areaInput.value = "";
-      locationStatus.textContent = "No saved location yet. Save it to be discoverable by nearby people.";
+      locationStatus.textContent = "Save your location to unlock nearby search and help nearby people discover your posts.";
       byId("removeLocation").hidden = true;
     }
+    byId("searchNearby").disabled = !savedLocation;
   } catch (error) {
+    savedLocation = false;
+    byId("searchNearby").disabled = true;
     locationStatus.textContent = "Could not check your saved location.";
     locationError.textContent = error.message || "Please try again.";
   }
@@ -118,7 +121,7 @@ byId("nearbyForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   searchError.textContent = "";
   if (!savedLocation) {
-    searchError.textContent = "Save your location above before searching nearby.";
+    searchError.textContent = "Save your location first to use nearby search.";
     byId("location-settings").scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
@@ -148,14 +151,14 @@ byId("nearbyForm").addEventListener("submit", async (event) => {
 watchAuth(async (current) => {
   if (!current) {
     savedLocation = false;
-    locationStatus.textContent = "Log in to save a location and discover nearby posts.";
+    locationStatus.textContent = "Log in to save a location and unlock nearby search.";
     byId("enableLocation").disabled = true;
-    byId("nearbyForm").querySelector("button").disabled = true;
+    byId("searchNearby").disabled = true;
     byId("removeLocation").hidden = true;
     return;
   }
   byId("enableLocation").disabled = false;
-  byId("nearbyForm").querySelector("button").disabled = false;
+  byId("searchNearby").disabled = true;
   await refreshLocation();
 });
 
