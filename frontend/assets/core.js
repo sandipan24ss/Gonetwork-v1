@@ -595,6 +595,14 @@ export function onTabResumed(fn) {
   };
 }
 
+/* Explicit recovery for a navigation that stays stuck while the page remains visible.
+   This uses the same forced resume path as a browser Back/forward-cache restore. */
+try {
+  window.GNRecoverNow = () => runResume(true);
+} catch {
+  /* optional on non-browser runtimes */
+}
+
 /* Every lifecycle event funnels through here. Three rules, in order:
    1. a recovery already in flight owns the tab: share it, never start a second one;
    2. returning to a tab fires several events at once (visibilitychange + resume + focus + pageshow,
