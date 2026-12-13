@@ -17,17 +17,16 @@
 <main id="nearbyMain" class="nearby-main" tabindex="-1">
   <section class="nearby-location nearby-workspace card" id="location-settings" aria-labelledby="locationTitle">
     <div class="nearby-section-title">
-      <div><h1 id="locationTitle">Save location & search nearby</h1><p id="locationStatus" role="status">Checking saved location…</p></div>
+      <div><h1 id="locationTitle">Find nearby matches</h1><p id="locationStatus" role="status">Checking saved location…</p></div>
       </div>
     <div class="nearby-location-controls">
       <div class="nearby-area-field">
-        <label for="areaInput">Locality name (optional)</label>
+        <label for="areaInput">Your area</label>
         <input id="areaInput" type="text" maxlength="80" placeholder="e.g. Malbazar, Jalpaiguri" autocomplete="address-level2">
       </div>
       <div class="nearby-actions"><button class="nearby-primary" id="enableLocation" type="button">⌖ Save location</button><button class="nearby-secondary" id="removeLocation" type="button" hidden>Delete saved location</button></div>
     </div>
     <p class="nearby-error" id="locationError" role="alert"></p>
-    <div class="nearby-card-divider"></div>
     <div class="nearby-search-controls">
       <form id="nearbyForm">
         <label for="productInput">What are you looking for?</label>
@@ -42,7 +41,7 @@
     </div>
   </section>
   <div class="nearby-results-heading"><h2>Matching posts</h2><span id="resultCount" aria-live="polite"></span></div>
-  <div id="nearbyResults" class="nearby-results"><div class="nearby-empty">Save your location and search for a product to discover matching posts.</div></div>
+  <div id="nearbyResults" class="nearby-results"><div class="nearby-empty">Save your location first, then search for a product to find matching nearby posts.</div></div>
 </main>
 <div class="nearby-toast" id="nearbyToast" role="status" aria-live="polite"></div>
 <script src="assets/session.js" defer></script>
