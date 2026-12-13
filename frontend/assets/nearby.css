@@ -132,3 +132,11 @@ body {
     flex: 1 1 0;
   }
 }
+
+
+/* Keep location setup and product search visually inside one unified card. */
+.nearby-workspace .nearby-card-divider{display:none}
+.nearby-workspace .nearby-search-controls{margin-top:18px;padding-top:0;border:0;background:transparent;box-shadow:none}
+.nearby-workspace .nearby-location-controls{padding-bottom:0}
+.nearby-workspace .nearby-search-controls form{margin:0}
+.nearby-workspace .nearby-search-button:disabled{opacity:.48;cursor:not-allowed;box-shadow:none;transform:none}
