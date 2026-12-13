@@ -126,11 +126,11 @@
 
 
   /* ---------- navigation recovery ----------
-     A page-to-page link normally unloads this document immediately. If the browser gets stuck
-     during that transition, the old page stays visible and the user has no obvious way forward.
-     SPA tabs are handled too: if their active page changes, this fallback quietly cancels. */
+     If a navigation tap does not reach its destination, offer a recovery action that
+     continues to the intended page (not a reload of the page the user is leaving). */
   var navigationTimer = null;
   var navigationPage = "";
+  var navigationTarget = "";
   function activePageId() {
     var active = document.querySelector(".page.active");
     return active ? active.id : "";
@@ -138,6 +138,7 @@
   function clearNavigationFallback() {
     clearTimeout(navigationTimer);
     navigationTimer = null;
+    navigationTarget = "";
     var banner = document.getElementById("netStatus");
     if (banner && banner.getAttribute("data-gn-owner") === "navigation") {
       banner.textContent = "";
@@ -145,9 +146,10 @@
       banner.classList.remove("net-banner-action");
     }
   }
-  function armNavigationFallback() {
+  function armNavigationFallback(targetUrl) {
     clearTimeout(navigationTimer);
     navigationPage = activePageId();
+    navigationTarget = targetUrl;
     navigationTimer = setTimeout(function () {
       navigationTimer = null;
       if (navigationPage && activePageId() !== navigationPage) return;
@@ -158,10 +160,11 @@
       var button = document.createElement("button");
       button.type = "button";
       button.className = "net-retry";
-      button.textContent = "Reload";
+      button.textContent = "Open page";
       button.addEventListener("click", function () {
-        log("navigation recovery: user chose reload");
-        location.reload();
+        log("navigation recovery: opening intended destination");
+        if (navigationTarget) location.assign(navigationTarget);
+        else location.reload();
       });
       banner.appendChild(button);
       banner.setAttribute("data-gn-owner", "navigation");
@@ -169,18 +172,26 @@
     }, 5500);
   }
   document.addEventListener("click", function (event) {
-    var target = event.target && event.target.closest ? event.target.closest("a[href], .bottom-nav button.nav-btn") : null;
+    var target = event.target && event.target.closest ? event.target.closest("a[href], .bottom-nav button.nav-btn[data-action='showPage']") : null;
     if (!target) return;
+    var destinationUrl;
     if (target.matches("a[href]")) {
-      var destination;
       try {
-        destination = new URL(target.href, location.href);
+        var destination = new URL(target.href, location.href);
+        if (destination.origin !== location.origin) return;
+        destinationUrl = destination.href;
       } catch (e) {
         return;
       }
-      if (destination.origin !== location.origin || destination.pathname === location.pathname) return;
+    } else {
+      var page = target.getAttribute("data-arg");
+      if (page !== "home" && page !== "profile") return;
+      destinationUrl = new URL(location.href);
+      destinationUrl.hash = page === "profile" ? "profile" : "";
+      destinationUrl = destinationUrl.href;
     }
-    armNavigationFallback();
+    if (destinationUrl === location.href) return;
+    armNavigationFallback(destinationUrl);
   }, true);
   window.addEventListener("pagehide", clearNavigationFallback);
   window.addEventListener("pageshow", clearNavigationFallback);
