@@ -55,6 +55,18 @@ test("the login state has its own deadline and a visible failure state", () => {
   assert.match(core, /export function watchAuth/, "pages subscribe through one entry point");
 });
 
+
+test("an unreadable API response cannot be mistaken for a successful empty response", () => {
+  const core = readFileSync(join(root, "assets", "core.js"), "utf8");
+  assert.match(core, /data = await res\.json\(\)/, "the response body must be parsed explicitly");
+  assert.doesNotMatch(
+    core,
+    /res\.json\(\)\.catch\(\(\) => \(\{\}\)\)/,
+    "parse failures must not become an empty success object",
+  );
+  assert.match(core, /finally\s*\{\s*clearTimeout\(abortTimer\)/, "the deadline is always cleared");
+});
+
 test("no page still calls the raw auth listener without a deadline", () => {
   for (const file of [
     "home.js",
