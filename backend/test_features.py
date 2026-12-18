@@ -1110,6 +1110,13 @@ def test_the_upload_route_works_end_to_end_through_the_real_app(monkeypatch):
     import main
 
     store = MemoryStore()
+    threadpool_calls = []
+
+    async def fake_threadpool(fn, *args):
+        threadpool_calls.append(fn)
+        return fn(*args)
+
+    monkeypatch.setattr(main, "run_in_threadpool", fake_threadpool)
     monkeypatch.setattr(core, "_store", store)
     monkeypatch.setattr(core, "get_store", lambda: store)
     monkeypatch.setattr(
@@ -1128,6 +1135,7 @@ def test_the_upload_route_works_end_to_end_through_the_real_app(monkeypatch):
         headers={"Content-Type": "image/png", "Authorization": "Bearer token"},
     )
     assert ok.status_code == 200, ok.text
+    assert threadpool_calls == [dealer.image_upload], "blocking Firebase/ImgBB work must run off the event loop"
     assert ok.json()["url"] == IMG
     assert "k-test" not in ok.text, "the key never comes back to the browser"
 
