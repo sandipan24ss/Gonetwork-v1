@@ -170,6 +170,14 @@ async function loadCore({ onLine = true, socketAnswers = true, ids = ["netStatus
     offlineCalls,
     onlineCalls,
     setConnected: (value) => globalThis.__setConnected(value),
+    async hide() {
+      dom.document.visibilityState = "hidden";
+      await dispatch("doc", "visibilitychange", {});
+    },
+    async show() {
+      dom.document.visibilityState = "visible";
+      await dispatch("doc", "visibilitychange", {});
+    },
     banner: () => dom.nodes.netStatus,
     /* core.js arms a 9s auth-deadline timer at import; it fires after some tests have finished.
        Every global it touches must therefore stay defined for the whole file, or a late timer
