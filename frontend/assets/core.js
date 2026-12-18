@@ -235,7 +235,6 @@ function runResume(restore) {
 
 /* If the browser was offline on the last return, allow the next online/return event through
    the debounce window so page data can be refreshed as soon as connectivity returns. */
-let lastUnhealthy = false;
 
 function browserOffline() {
   return typeof navigator !== "undefined" && navigator.onLine === false;
