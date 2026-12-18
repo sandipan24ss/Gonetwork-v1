@@ -28,7 +28,7 @@ from core import Forbidden, NotFound, ServiceUnavailable, Unauthorized, Validati
 # --------------------------------------------------------------------------- settings
 
 IMG_UPLOAD_LIMIT = 6  # finished product images per post
-IMG_MAX_BYTES = 5 * 1024 * 1024  # ImgBB's own limit for a free account
+IMG_MAX_BYTES = 4 * 1024 * 1024  # keep uploads below Vercel's default 4.5 MB request cap
 IMG_HOSTS = ("i.ibb.co", "ibb.co")
 IMGBB_ENDPOINT = "https://api.imgbb.com/1/upload"
 IMG_TIMEOUT = 15  # seconds; a slow image host must not hold a serverless function open
@@ -294,7 +294,7 @@ def image_upload(store, user, body):
     if not body:
         raise ValidationError("The picture is empty.")
     if len(body) > IMG_MAX_BYTES:
-        raise ValidationError("That picture is too large. The limit is 5 MB.")
+        raise ValidationError("That picture is too large. The limit is 4 MB.")
     kind = sniff_image(body)
     if kind is None:
         raise ValidationError("Use a JPG, PNG, WebP or GIF picture.")
