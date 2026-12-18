@@ -185,6 +185,29 @@ def test_delete_ownership(store):
 
 
 @pytest.mark.parametrize("bad", [None, "../users", "a/b", 5, {}, ""])
+def test_delete_post_closes_reports_with_an_indexed_lookup():
+    class IndexedStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.lookup = None
+
+        def matching(self, path, child, value):
+            self.lookup = (path, child, value)
+            return {"report-1": {"postId": value, "status": "open"}}
+
+        def get(self, path):
+            if path == "moderationReports":
+                raise AssertionError("deleting one post must not read every report")
+            return super().get(path)
+
+    store = IndexedStore()
+    post_id = logic.create_post(store, ME, GOOD_POST)["id"]
+    # Seed the post after creating it; the indexed query supplies the associated report.
+    logic.delete_post(store, ME, {"id": post_id})
+    assert store.lookup == ("moderationReports", "postId", post_id)
+    assert store.get("moderationReports/report-1/status") == "closed"
+
+
 def test_delete_bad_id(store, bad):
     with pytest.raises(ValidationError):
         logic.delete_post(store, ME, {"id": bad})
@@ -198,6 +221,32 @@ def test_interest_toggle(store):
         logic.toggle_interest(store, ME, {"id": pid})
     with pytest.raises(NotFound):
         logic.toggle_interest(store, OTHER, {"id": "nope"})
+
+
+def test_interest_count_uses_shallow_count_instead_of_reading_all_members():
+    class CountingStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.counted = []
+            self.interest_reads = 0
+
+        def count(self, path):
+            self.counted.append(path)
+            return 1
+
+        def get(self, path):
+            if path.endswith("/interests"):
+                self.interest_reads += 1
+                raise AssertionError("interest rows must not be downloaded to count them")
+            return super().get(path)
+
+    store = CountingStore()
+    post_id = logic.create_post(store, ME, GOOD_POST)["id"]
+    result = logic.toggle_interest(store, OTHER, {"id": post_id})
+
+    assert result == {"interested": True, "count": 1}
+    assert store.counted == [f"posts/{post_id}/interests"]
+    assert store.interest_reads == 0
 
 
 # ---------------- profile
