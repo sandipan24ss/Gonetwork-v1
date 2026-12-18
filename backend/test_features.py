@@ -668,6 +668,33 @@ def test_admin_delete_user_uses_indexed_post_lookup():
     assert result["removedPosts"] == 2
 
 
+def test_admin_stats_uses_indexed_status_queries():
+    class IndexedStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.queries = []
+
+        def matching(self, path, child, value):
+            self.queries.append((path, child, value))
+            return {"one": {child: value}, "two": {child: value}} if value == "approved" else {}
+
+        def count(self, path):
+            return 7
+
+    store = IndexedStore()
+    result = dealer.admin_stats(store, ADMIN, {})
+
+    assert result["dealers"] == 2
+    assert result["pendingApplications"] == 0
+    assert result["openReports"] == 0
+    assert set(store.queries) == {
+        ("dealers", "status", "approved"),
+        ("dealers", "status", "pending"),
+        ("dealers", "status", "rejected"),
+        ("moderationReports", "status", "open"),
+    }
+
+
 def test_admin_reports_fetches_posts_only_for_the_bounded_result():
     class CountingStore(MemoryStore):
         def __init__(self, data=None):
