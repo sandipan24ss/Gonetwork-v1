@@ -73,6 +73,7 @@
       }
     },
     "dealers": {
+      ".indexOn": ["status"],
       "$uid": {
         ".read": "auth != null && (auth.uid == $uid || auth.token.admin === true)",
         ".write": false
@@ -84,6 +85,7 @@
     },
     "moderationReports": {
       ".read": false,
+      ".indexOn": ["status", "postId"],
       ".write": false
     },
     "moderationLog": {
