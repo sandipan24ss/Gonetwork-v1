@@ -139,8 +139,8 @@ def delete_post(store, user, data):
 def _close_reports_for(store, post_id):
     """Close the open moderation reports aimed at a post that no longer exists.
 
-    Reports are keyed `{postId}_{uid}` (logic.report_post), so they are found by reading the
-    moderationReports keys and matching the post id - never by downloading every report row.
+    Reports are keyed `{postId}_{uid}` (logic.report_post). Use the indexed postId query when the
+    store supports it; the in-memory test store keeps a simple full-tree fallback.
     Closed, not deleted: the moderation history stays truthful about what was reported.
     """
     matching = getattr(store, "matching", None)
