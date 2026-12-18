@@ -122,7 +122,7 @@ body {
   .nearby-search-controls input,
   .nearby-search-controls select {
     width: 100%;
-    font-size: 16px;
+    font-size: var(--text-input);
   }
   .nearby-actions {
     width: 100%;
