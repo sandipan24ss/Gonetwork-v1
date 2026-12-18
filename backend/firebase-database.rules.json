@@ -26,6 +26,7 @@
     },
     "users": {
       ".write": false,
+      ".indexOn": ["updated"],
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
         ".write": false
