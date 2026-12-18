@@ -530,12 +530,11 @@ test("a failed read offers a way to try again rather than only a reload", () => 
 
 /* ---------- a dropped database socket must be noticed ---------- */
 
-test("the page watches the database connection, not just the network", () => {
+test("Firebase owns socket recovery and pages observe its connection state", () => {
   const core = readFileSync(join(root, "assets", "core.js"), "utf8");
-  assert.match(core, /\.info\/connected/, "core.js must listen to .info/connected");
-  assert.match(core, /goOffline\(db\)/, "a dead socket must be restartable without a reload");
-  assert.match(core, /goOnline\(db\)/, "and resumable afterwards");
-  assert.match(core, /onConnectionRestored/, "pages must be able to react when it returns");
+  assert.match(core, /\.info\/connected/, "core.js observes the SDK connection signal");
+  assert.match(core, /onConnectionRestored/, "pages react when Firebase reconnects");
+  assert.doesNotMatch(core, /goOffline|goOnline|reconnectDatabase/, "the app must not rebuild the socket itself");
 });
 
 test("a page is told when the data layer is down, and told when it is back", () => {
@@ -647,18 +646,12 @@ test("nothing promises a post count the database cannot know", () => {
   );
 });
 
-test("the connection watchdog survives a reconnect", () => {
+test("the connection listener is installed once for the page lifetime", () => {
   const core = readFileSync(join(root, "assets", "core.js"), "utf8");
-  assert.match(
-    core,
-    /function watchConnectivity\(\)/,
-    "the .info/connected listener must be re-creatable",
-  );
-  assert.match(
-    core,
-    /goOnline\(db\);[\s\S]{0,400}watchConnectivity\(\);/,
-    "goOffline cancels every listen: put the watchdog back after goOnline",
-  );
+  assert.match(core, /function watchConnectivity\(\)/);
+  assert.match(core, /if \(stopConnectivity\) return/);
+  assert.match(core, /watchConnectivity\(\);/);
+  assert.doesNotMatch(core, /goOffline|goOnline/);
 });
 
 test("the load-more guard lives in exactly one place", () => {
