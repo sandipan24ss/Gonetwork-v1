@@ -143,14 +143,17 @@ def _close_reports_for(store, post_id):
     moderationReports keys and matching the post id - never by downloading every report row.
     Closed, not deleted: the moderation history stays truthful about what was reported.
     """
-    rows = store.get("moderationReports")
+    matching = getattr(store, "matching", None)
+    if callable(matching):
+        rows = matching("moderationReports", "postId", post_id)
+    else:
+        rows = store.get("moderationReports")
     if not isinstance(rows, dict):
         return 0
-    prefix = f"{post_id}_"
     closed = {
         f"moderationReports/{key}/status": "closed"
         for key, row in rows.items()
-        if key.startswith(prefix) and isinstance(row, dict) and row.get("status") == "open"
+        if isinstance(row, dict) and row.get("status") == "open"
     }
     if closed:
         store.update(closed)
@@ -174,8 +177,13 @@ def toggle_interest(store, user, data):
 
     store.transaction(path, flip)
     interested = seen["interested"]
-    interests = store.get(f"posts/{post_id}/interests")
-    return {"interested": interested, "count": len(interests) if isinstance(interests, dict) else 0}
+    count = getattr(store, "count", None)
+    if callable(count):
+        total = count(f"posts/{post_id}/interests")
+    else:
+        interests = store.get(f"posts/{post_id}/interests")
+        total = len(interests) if isinstance(interests, dict) else 0
+    return {"interested": interested, "count": total}
 
 
 def save_profile(store, user, data, on_name_change=core.set_display_name):
