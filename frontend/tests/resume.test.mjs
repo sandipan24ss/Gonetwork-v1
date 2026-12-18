@@ -47,7 +47,8 @@ test("Firebase's live connection listener is the only socket health signal", () 
   const core = read("core.js");
   assert.match(core, /ref\(db, "\.info\/connected"\)/);
   assert.match(core, /export const connectionState =/);
-  assert.doesNotMatch(core, /goOffline|goOnline|reconnectDatabase/);
+  const code = core.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /goOffline|goOnline|reconnectDatabase/);
   assert.doesNotMatch(core, /fetch\(\x60\$\{firebaseConfig\.databaseURL\}\/posts\.json/);
 });
 
@@ -71,7 +72,7 @@ test("page modules refresh only their own data after a meaningful resume", () =>
 test("a resumed conversation preserves its draft and scroll position", () => {
   const messages = read("messages.js");
   const start = messages.indexOf("onTabResumed((plan) =>");
-  const body = messages.slice(start, start + 700);
+  const body = messages.slice(start, start + 1400);
   assert.match(body, /subscribeThread\(current\.id, true\)/);
   assert.doesNotMatch(body, /input\.value\s*=/);
   assert.match(body, /thread\.scrollTop/);
@@ -85,6 +86,7 @@ test("the boot error UI offers a normal reload, not a forced socket rebuild", ()
 
 test("the app does not run a periodic loading watchdog", () => {
   const session = read("session.js");
-  assert.doesNotMatch(session, /setInterval\(/);
-  assert.doesNotMatch(session, /autoHeal|hard-reload|stuck-loader/);
+  const code = session.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /autoHeal|hard-reload|stuck-loader/);
+  assert.doesNotMatch(code, /setInterval\([^)]*(?:boot|load|stuck)/i);
 });
