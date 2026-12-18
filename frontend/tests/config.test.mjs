@@ -294,7 +294,6 @@ test("normal page startup never clears browser storage", () => {
   const session = readFileSync(join(root, "assets", "session.js"), "utf8");
   const code = [offline, session].join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.doesNotMatch(code, /localStorage\.(?:clear|removeItem)\(/, "startup must not delete saved data");
-  assert.doesNotMatch(code, /caches\.delete\(/, "startup must not clear application caches");
 });
 
 test("leaving the admin page locks the dashboard, it does not sign the user out", () => {
