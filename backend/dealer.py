@@ -648,19 +648,24 @@ def _post_authors(store, sample):
 
 
 def admin_users(store, user, data):
-    """Users with their role and verification state, so the admin can act on an account."""
+    """Recent users with their role and verification state, without downloading the full user tree."""
     require_admin(user)
     data = core.require_dict(data or {})
     core.hit(store, user["uid"], "any")
     limit = core.whole(data.get("limit") or 50, "Limit", 1, 100)
-    users = store.get("users") or {}
-    dealers = store.get("dealers") or {}
-    dealers = dealers if isinstance(dealers, dict) else {}
+
+    recent_by = getattr(store, "recent_by", None)
+    if callable(recent_by):
+        users = recent_by("users", "updated", limit)
+    else:
+        users = store.get("users") or {}
     rows = []
     for uid, profile in (users.items() if isinstance(users, dict) else []):
         if not isinstance(profile, dict):
             continue
-        dealer = dealers.get(uid) if isinstance(dealers.get(uid), dict) else {}
+        # The list is capped before per-user lookups, so database work is bounded by the page size.
+        dealer = store.get(f"dealers/{uid}") or {}
+        dealer = dealer if isinstance(dealer, dict) else {}
         rows.append(
             {
                 "uid": uid,
@@ -676,7 +681,6 @@ def admin_users(store, user, data):
     rows.sort(key=lambda item: int(item.get("created") or 0), reverse=True)
     return {"users": rows[:limit]}
 
-
 def admin_delete_user(store, user, data):
     """Disable (not erase) an account: posts are removed, the login is disabled, data is kept.
 
@@ -690,7 +694,11 @@ def admin_delete_user(store, user, data):
         raise ValidationError("You can't disable your own admin account.")
     reason = core.text(data.get("reason"), "Reason", max_len=300, required=False)
 
-    posts = store.get("posts") or {}
+    matching = getattr(store, "matching", None)
+    if callable(matching):
+        posts = matching("posts", "uid", target)
+    else:
+        posts = store.get("posts") or {}
     removed = [
         key
         for key, post in (posts.items() if isinstance(posts, dict) else [])
