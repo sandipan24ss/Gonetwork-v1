@@ -39,7 +39,7 @@
   var previousLog = "";
   try {
     previousLog = localStorage.getItem(LOG_KEY) || "";
-  } catch (e) {
+  } catch {
     /* private mode */
   }
   function log(msg) {
@@ -51,10 +51,10 @@
       /* kept across a reload: the page that got stuck is usually reloaded before anyone can look */
       try {
         localStorage.setItem(LOG_KEY, logBuf.slice(-40).join("\n"));
-      } catch (e) {
+      } catch {
         /* storage full or blocked */
       }
-    } catch (e) {
+    } catch {
       /* logging must never break a page */
     }
   }
@@ -196,7 +196,7 @@
         var destination = new URL(target.href, location.href);
         if (destination.origin !== location.origin) return;
         destinationUrl = destination.href;
-      } catch (e) {
+      } catch {
         return;
       }
     } else {
