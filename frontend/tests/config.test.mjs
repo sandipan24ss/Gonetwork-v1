@@ -179,6 +179,14 @@ test("nothing registers a service worker, and sw.js does not ship", () => {
   assert.ok(!existsSync(join(root, "sw.js")), "sw.js must not ship");
 });
 
+
+test("navigation uses normal browser links without a delayed recovery overlay", () => {
+  const session = readFileSync(join(root, "assets", "session.js"), "utf8");
+  const core = readFileSync(join(root, "assets", "core.js"), "utf8");
+  assert.doesNotMatch(session, /armNavigationFallback|Page not opening\?|GNRecoverNow/);
+  assert.doesNotMatch(core, /GNRecoverNow/);
+});
+
 /* ---------- the feed is live data, with a 5-second fallback for a logged-in user only ---------- */
 
 test("the feed starts from the network, never from storage", () => {
