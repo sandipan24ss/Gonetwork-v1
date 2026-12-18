@@ -386,6 +386,19 @@ def test_guard_ip_throttle(monkeypatch):
     assert codes == [200, 200, 200, 429, 429]
 
 
+def test_guard_ip_throttle_ignores_untrusted_forwarded_for(monkeypatch):
+    monkeypatch.setattr(core, "IP_LIMIT", (3, 60))
+    guard = core.Guard(inner_app)
+    codes = []
+    for i in range(5):
+        headers = [
+            (b"content-type", b"application/json"),
+            (b"x-forwarded-for", f"203.0.113.{i}".encode()),
+        ]
+        codes.append(call(headers=headers, body=b"{}", guard=guard)[0])
+    assert codes == [200, 200, 200, 429, 429], "changing X-Forwarded-For must not evade the peer limit"
+
+
 def test_guard_page_headers_not_api_csp():
     s, h, _ = call(path="/home.html", method="GET", headers=[])
     assert h[b"x-content-type-options"] == b"nosniff" and b"content-security-policy" not in h
