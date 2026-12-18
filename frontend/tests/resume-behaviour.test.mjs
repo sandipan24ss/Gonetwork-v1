@@ -145,7 +145,11 @@ async function loadCore({ onLine = true, socketAnswers = true, ids = ["netStatus
     saved[name] = globalThis[name];
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: true });
   };
-  g("window", { addEventListener() {}, GNSession: undefined });
+  const winListeners = {};
+  g("window", {
+    addEventListener: (type, fn) => (winListeners[type] = winListeners[type] || []).push(fn),
+    GNSession: undefined,
+  });
   g("document", dom.document);
   g("navigator", { onLine });
   g("location", { hostname: "gonetwork.example", search: "", reload() {} });
@@ -161,6 +165,10 @@ async function loadCore({ onLine = true, socketAnswers = true, ids = ["netStatus
   const probes = globalThis.__probes;
   const offlineCalls = globalThis.__offlineCalls;
   const onlineCalls = globalThis.__onlineCalls;
+  const dispatch = async (where, type, event = {}) => {
+    const listeners = (where === "doc" ? dom.listeners : winListeners)[type] || [];
+    for (const fn of listeners) await fn(event);
+  };
 
   return {
     mod,
@@ -170,6 +178,8 @@ async function loadCore({ onLine = true, socketAnswers = true, ids = ["netStatus
     offlineCalls,
     onlineCalls,
     setConnected: (value) => globalThis.__setConnected(value),
+    doc: (type, event = {}) => dispatch("doc", type, event),
+    win: (type, event = {}) => dispatch("win", type, event),
     async hide() {
       dom.document.visibilityState = "hidden";
       await dispatch("doc", "visibilitychange", {});
