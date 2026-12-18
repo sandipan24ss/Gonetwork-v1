@@ -435,7 +435,7 @@ export function cleanImageLinks(list, max = 6) {
 }
 
 /* 5 MB: the same limit the backend enforces, in one place so the UI and the tests agree. */
-export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /* Is this file worth offering to the uploader? Type and size are checked before any network use. */
 export function imageFileProblem(
