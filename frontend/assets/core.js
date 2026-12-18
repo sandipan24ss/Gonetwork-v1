@@ -176,20 +176,9 @@ try {
   /* no window: the exports above still work */
 }
 
-/* ---------- coming back from a background tab ----------
-   THE BUG THIS EXISTS FOR: a phone sleeps or Chrome freezes a background tab. The Realtime Database
-   WebSocket can stop delivering events while the SDK still temporarily reports its last state.
-   A normal Firebase get() is not a reliable health check here because the SDK may satisfy it from
-   its local cache when it cannot obtain a fresh server value.
-
-   On a meaningful resume, use an uncached HTTP REST read against the public posts node to prove the
-   database server answers. If it does not, explicitly rebuild the WebSocket and wait for the live
-   .info/connected signal before notifying page modules to refetch. This avoids both false-positive
-   cache probes and refetches racing the WebSocket handshake.
-
-   The shallow REST response contains keys only; posts is public-readable in the database rules.
-   No post content is downloaded by this health check.
-*/
+/* ---------- returning to a background tab ----------
+   Firebase owns the database socket and reconnects it automatically. These handlers only decide
+   whether page modules should refresh visible data after a meaningful absence. */
 
 let resumeHandlers = [];
 let hiddenAt = 0;
@@ -231,9 +220,7 @@ export function checkConnection() {
   return Promise.resolve(!browserOffline() && connectionState() === "up");
 }
 
-/* Run everything that has to happen after a resume. ONE at a time: if a recovery is already in
-   flight, the caller gets that same promise instead of starting a second one. Two overlapping runs
-   used to cancel each other's banner and push two refetches into the pages. */
+/* Run page resume handlers once per lifecycle event burst. */
 function runResume(restore) {
   if (resuming) return resuming;
   resuming = (async () => {
@@ -254,7 +241,10 @@ function runResume(restore) {
    "connecting" for ever (noteConnectivity deliberately never reports the first answer as an
    outage), and that page must still probe on every return. */
 let lastUnhealthy = false;
-let socketSuspect = false;
+
+function browserOffline() {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
 
 async function doResume(restore) {
   /* A back/forward-cache restore or long-hidden tab may need fresh page data. The database
@@ -263,11 +253,10 @@ async function doResume(restore) {
   const hiddenMs = restore
     ? Math.max(hiddenFor(), RESUME.restoreTrustMs)
     : hiddenFor();
-  const plan = resumePlan({ hiddenMs, healthy: connectionState() === "up" });
-  if (restore) plan.probe = false;
+  const healthy = !browserOffline() && connectionState() === "up";
+  const plan = resumePlan({ hiddenMs, healthy });
   hiddenAt = 0;
 
-  const healthy = !browserOffline() && connectionState() === "up";
   lastUnhealthy = !healthy;
   const applied = { ...plan, healthy, refetch: plan.refetch || !healthy };
   for (const fn of resumeHandlers.slice()) {
@@ -280,8 +269,7 @@ async function doResume(restore) {
   return applied;
 }
 
-/* The single entry point. Debounced to once per RESUME.debounceMs, because returning to a tab
-   fires `visibilitychange` AND often `pageshow`/`online` together. `fn(plan)` runs after the probe. */
+/* The single entry point. Debounce visibility/pageshow/online events from one return. */
 export function onTabResumed(fn) {
   if (typeof fn === "function") resumeHandlers.push(fn);
   return () => {
