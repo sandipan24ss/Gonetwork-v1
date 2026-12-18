@@ -131,8 +131,11 @@ def delete_post(store, user, data):
     post = _get_post(store, post_id)
     if post.get("uid") != user["uid"]:
         raise Forbidden("You can only delete your own posts.")
-    store.delete(f"posts/{post_id}")
-    _close_reports_for(store, post_id)
+    # Build the entire multi-location change before writing anything. Realtime Database applies
+    # update() atomically, so a report-query failure cannot leave the post deleted but reports open.
+    updates = {f"posts/{post_id}": None}
+    updates.update(_close_reports_for(store, post_id))
+    store.update(updates)
     return {"ok": True}
 
 
@@ -155,9 +158,7 @@ def _close_reports_for(store, post_id):
         for key, row in rows.items()
         if isinstance(row, dict) and row.get("status") == "open"
     }
-    if closed:
-        store.update(closed)
-    return len(closed)
+    return closed
 
 
 def toggle_interest(store, user, data):
