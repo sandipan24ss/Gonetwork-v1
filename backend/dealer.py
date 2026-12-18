@@ -502,12 +502,17 @@ def admin_applications(store, user, data):
         raise ValidationError("Unknown application status.")
 
     rows = store.get("dealers") or {}
+    candidates = [
+        (uid, row)
+        for uid, row in (rows.items() if isinstance(rows, dict) else [])
+        if isinstance(row, dict) and (wanted == "all" or row.get("status") == wanted)
+    ]
+    candidates.sort(key=lambda item: int(item[1].get("applied") or 0), reverse=True)
+
+    # The dashboard returns at most 100 applications. Do not perform profile reads for rows that
+    # will be discarded after sorting; this keeps the request's database work bounded.
     out = []
-    for uid, row in (rows.items() if isinstance(rows, dict) else []):
-        if not isinstance(row, dict):
-            continue
-        if wanted != "all" and row.get("status") != wanted:
-            continue
+    for uid, row in candidates[:100]:
         profile = store.get(f"users/{uid}") or {}
         out.append(
             {
@@ -524,14 +529,10 @@ def admin_applications(store, user, data):
                 "decided": row.get("decided"),
                 "note": row.get("note", ""),
                 "email": profile.get("email", "") if isinstance(profile, dict) else "",
-                # There used to be a `postsByUser/{uid}` counter here. Nothing ever wrote that
-                # index, so the column was always "—". It is gone rather than maintained: a third
-                # index that can drift is worse than no number. Post totals per user are available
-                # from /api/admin/posts when an admin actually needs them.
+                # Post totals are available from /api/admin/posts when an admin needs them.
             }
         )
-    out.sort(key=lambda item: int(item.get("applied") or 0), reverse=True)
-    return {"applications": out[:100], "status": wanted}
+    return {"applications": out, "status": wanted}
 
 
 def admin_decide_dealer(store, user, data):
