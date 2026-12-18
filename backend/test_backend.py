@@ -184,7 +184,6 @@ def test_delete_ownership(store):
         logic.delete_post(store, ME, {"id": pid})
 
 
-@pytest.mark.parametrize("bad", [None, "../users", "a/b", 5, {}, ""])
 def test_delete_post_closes_reports_with_an_indexed_lookup():
     class IndexedStore(MemoryStore):
         def __init__(self):
@@ -208,6 +207,7 @@ def test_delete_post_closes_reports_with_an_indexed_lookup():
     assert store.get("moderationReports/report-1/status") == "closed"
 
 
+@pytest.mark.parametrize("bad", [None, "../users", "a/b", 5, {}, ""])
 def test_delete_bad_id(store, bad):
     with pytest.raises(ValidationError):
         logic.delete_post(store, ME, {"id": bad})
