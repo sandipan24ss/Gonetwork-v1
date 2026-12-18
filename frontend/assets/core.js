@@ -201,11 +201,10 @@ export function hiddenFor() {
   return hiddenAt ? Math.max(0, nowMs() - hiddenAt) : 0;
 }
 
-/** Mark the tab as asleep RIGHT NOW. Kept separate from the event handler so the frozen and
-    bfcache paths can use the same clock. */
+/** Record when the page becomes hidden so a later return can decide whether data is stale. */
 function markHidden() {
   hiddenAt = nowMs();
-  lastResumeAt = 0; // a fresh hide always earns a fresh probe
+  lastResumeAt = 0;
 }
 
 /** How long since the last accepted resume finished, or Infinity if none has. This is what tells
@@ -234,12 +233,8 @@ function runResume(restore) {
   return resuming;
 }
 
-/* The last outcome a recovery reported.
-   `lastUnhealthy` lets the next return through the debounce window (see maybeResume).
-   `socketSuspect` says "the last probe failed, so the socket is still unproven" - which is NOT the
-   same as CONNECTIVITY.state === "down": a page that has never had a successful connection sits in
-   "connecting" for ever (noteConnectivity deliberately never reports the first answer as an
-   outage), and that page must still probe on every return. */
+/* If the browser was offline on the last return, allow the next online/return event through
+   the debounce window so page data can be refreshed as soon as connectivity returns. */
 let lastUnhealthy = false;
 
 function browserOffline() {
