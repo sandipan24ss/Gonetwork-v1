@@ -715,8 +715,11 @@ def admin_delete_user(store, user, data):
         "created": core.now_ms(),
     }
     updates[f"users/{target}/disabled"] = True
-    store.update(updates)
+    # Disable Firebase Auth first. If that fails, do not leave a database-only disabled flag
+    # that the token verifier does not enforce. A later database failure is safe: the account
+    # remains disabled and the admin can retry the cleanup.
     core.disable_account(target)
+    store.update(updates)
     return {"ok": True, "removedPosts": len(removed), "sampled": more}
 
 
