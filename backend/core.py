@@ -30,7 +30,7 @@ MAX_BODY = 16 * 1024  # bytes; no request from our pages is ever bigger
 # The single exception: product pictures are proxied through this API, so that one path takes
 # image bytes. Everything else stays JSON-only and 16 KB.
 UPLOAD_PATH = "/api/images/upload"
-UPLOAD_MAX = 6 * 1024 * 1024  # bytes, enforced both on content-length and while reading
+UPLOAD_MAX = 4 * 1024 * 1024  # bytes; leaves headroom under Vercel's default 4.5 MB function cap
 IP_LIMIT = (240, 60)  # per IP, per minute (best effort: memory is per serverless instance)
 
 # Same list as the category dropdown on post.html
