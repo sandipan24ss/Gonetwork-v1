@@ -647,13 +647,15 @@ def test_admin_delete_user_uses_indexed_post_lookup():
             self.lookup = (path, child, value)
             return {"-p1": {"uid": value}, "-p2": {"uid": value}}
 
+        def count(self, path):
+            return 2
+
         def get(self, path):
             if path == "posts":
                 raise AssertionError("delete user must not download every post")
             return super().get(path)
 
     store = IndexedStore()
-    monkeypatch = None
     # Auth disabling is isolated from this database query test.
     original = core.disable_account
     core.disable_account = lambda uid: True
