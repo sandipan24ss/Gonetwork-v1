@@ -748,8 +748,10 @@ class Guard:
 
     def _ip_throttled(self, scope):
         headers = dict(scope.get("headers") or [])
-        raw = headers.get(b"x-real-ip") or headers.get(b"x-forwarded-for", b"").split(b",")[0]
-        ip = raw.strip().decode("latin-1")[:64] or (scope.get("client") or ("?",))[0]
+        # x-forwarded-for is client-controlled unless a trusted proxy normalises it. Prefer the
+        # platform-provided x-real-ip; otherwise fall back to the ASGI peer address.
+        raw = headers.get(b"x-real-ip")
+        ip = raw.strip().decode("latin-1")[:64] if raw else (scope.get("client") or ("?",))[0]
         now, (limit, window) = time.time(), IP_LIMIT
         if len(self._ips) > 5000:
             self._ips = {k: v for k, v in self._ips.items() if now - v[0] < window}
