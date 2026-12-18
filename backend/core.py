@@ -644,8 +644,17 @@ def set_admin_claim(user_id, is_admin):
     from firebase_admin import auth
 
     try:
-        auth.set_custom_user_claims(uid(user_id), {"admin": True} if is_admin else None)
-        forget_user(user_id)  # a promotion or demotion takes effect on the very next request
+        account_id = uid(user_id)
+        # Firebase replaces the entire custom-claims object. Preserve claims owned by other
+        # trusted backend features instead of silently deleting them on admin login/logout.
+        record = auth.get_user(account_id)
+        claims = dict(record.custom_claims or {})
+        if is_admin:
+            claims["admin"] = True
+        else:
+            claims.pop("admin", None)
+        auth.set_custom_user_claims(account_id, claims or None)
+        forget_user(account_id)  # a promotion or demotion takes effect on the very next request
     except ApiError:
         raise
     except Exception:
