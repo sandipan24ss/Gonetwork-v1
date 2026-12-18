@@ -166,16 +166,6 @@ export function onConnectionRestored(fn) {
 
 export const connectionState = () => CONNECTIVITY.state;
 
-/* Test hooks: the banner internals are not part of the public surface. */
-export const __runResumeForTests = () => runResume();
-
-/* The resume helpers are published for session.js and tests. */
-try {
-  window.GNResume = { hiddenFor, checkConnection, onTabResumed };
-} catch {
-  /* no window: the exports above still work */
-}
-
 /* ---------- returning to a background tab ----------
    Firebase owns the database socket and reconnects it automatically. These handlers only decide
    whether page modules should refresh visible data after a meaningful absence. */
@@ -197,7 +187,7 @@ function nowMs() {
 }
 
 /** How long the tab was hidden, in ms. 0 when it was not hidden. */
-export function hiddenFor() {
+function hiddenFor() {
   return hiddenAt ? Math.max(0, nowMs() - hiddenAt) : 0;
 }
 
@@ -211,12 +201,6 @@ function markHidden() {
     "we just recovered and it worked" apart from "we recovered and it did not". */
 function sinceLastResume() {
   return lastDoneAt ? nowMs() - lastDoneAt : Infinity;
-}
-
-/* The SDK's live .info/connected signal is the connection check. Do not issue a second
-   HTTP probe or force goOffline/goOnline: Firebase owns reconnecting and listener replay. */
-export function checkConnection() {
-  return Promise.resolve(!browserOffline() && connectionState() === "up");
 }
 
 /* Run page resume handlers once per lifecycle event burst. */
