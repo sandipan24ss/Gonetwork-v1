@@ -406,6 +406,7 @@ def admin_login(store, user, data):
     """
     data = core.require_dict(data)
     core.hit(store, user["uid"], "any")
+    core.hit(store, user["uid"], "admin-login")
     if not _configured():
         raise core.ServiceUnavailable("The admin login is not set up yet.")
 
