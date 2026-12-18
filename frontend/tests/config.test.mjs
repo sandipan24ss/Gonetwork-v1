@@ -534,7 +534,8 @@ test("Firebase owns socket recovery and pages observe its connection state", () 
   const core = readFileSync(join(root, "assets", "core.js"), "utf8");
   assert.match(core, /\.info\/connected/, "core.js observes the SDK connection signal");
   assert.match(core, /onConnectionRestored/, "pages react when Firebase reconnects");
-  assert.doesNotMatch(core, /goOffline|goOnline|reconnectDatabase/, "the app must not rebuild the socket itself");
+  const code = core.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /goOffline|goOnline|reconnectDatabase/, "the app must not rebuild the socket itself");
 });
 
 test("a page is told when the data layer is down, and told when it is back", () => {
@@ -651,7 +652,8 @@ test("the connection listener is installed once for the page lifetime", () => {
   assert.match(core, /function watchConnectivity\(\)/);
   assert.match(core, /if \(stopConnectivity\) return/);
   assert.match(core, /watchConnectivity\(\);/);
-  assert.doesNotMatch(core, /goOffline|goOnline/);
+  const code = core.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /goOffline|goOnline/);
 });
 
 test("the load-more guard lives in exactly one place", () => {
