@@ -184,6 +184,18 @@ def test_delete_ownership(store):
         logic.delete_post(store, ME, {"id": pid})
 
 
+def test_delete_post_keeps_the_post_if_report_lookup_fails():
+    class FailingStore(MemoryStore):
+        def matching(self, path, child, value):
+            raise RuntimeError("report index temporarily unavailable")
+
+    store = FailingStore()
+    post_id = logic.create_post(store, ME, GOOD_POST)["id"]
+    with pytest.raises(RuntimeError):
+        logic.delete_post(store, ME, {"id": post_id})
+    assert store.get(f"posts/{post_id}") is not None
+
+
 def test_delete_post_closes_reports_with_an_indexed_lookup():
     class IndexedStore(MemoryStore):
         def __init__(self):
