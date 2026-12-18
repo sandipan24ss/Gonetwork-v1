@@ -72,7 +72,7 @@ test("page modules refresh only their own data after a meaningful resume", () =>
 test("a resumed conversation preserves its draft and scroll position", () => {
   const messages = read("messages.js");
   const start = messages.indexOf("onTabResumed((plan) =>");
-  const body = messages.slice(start, start + 1400);
+  const body = messages.slice(start, start + 2600);
   assert.match(body, /subscribeThread\(current\.id, true\)/);
   assert.doesNotMatch(body, /input\.value\s*=/);
   assert.match(body, /thread\.scrollTop/);
