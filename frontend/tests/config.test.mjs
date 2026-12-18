@@ -163,7 +163,7 @@ test("nothing registers a service worker, and sw.js does not ship", () => {
   const offline = readFileSync(join(root, "assets", "offline.js"), "utf8");
   assert.doesNotMatch(offline, /serviceWorker\.register\(/, "must not register a worker");
   assert.match(offline, /getRegistrations\(\)/, "must unregister an old worker");
-  assert.match(offline, /gn:hard-reload/, "there must still be a way to clear saved files");
+  assert.doesNotMatch(offline, /gn:hard-reload/, "the app must not trigger destructive cache clearing");
   assert.ok(!existsSync(join(root, "sw.js")), "sw.js must not ship");
 });
 
