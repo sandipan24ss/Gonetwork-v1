@@ -690,9 +690,11 @@ def disable_account(user_id):
     from firebase_admin import auth
 
     try:
-        auth.update_user(uid(user_id), disabled=True)
-        auth.revoke_refresh_tokens(uid(user_id))
-        forget_user(user_id)  # the disabled account stops working immediately, not in 60 s
+        account_id = uid(user_id)
+        auth.update_user(account_id, disabled=True)
+        # Drop cached positive verdicts immediately, even if revocation has a transient failure.
+        forget_user(account_id)
+        auth.revoke_refresh_tokens(account_id)
     except auth.UserNotFoundError:
         return False
     except ApiError:
