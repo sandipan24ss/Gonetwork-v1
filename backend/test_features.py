@@ -631,6 +631,30 @@ def test_admin_reports_fetches_posts_only_for_the_bounded_result():
     assert store.post_reads == 100
 
 
+def test_admin_applications_reads_profiles_only_for_the_bounded_result():
+    class CountingStore(MemoryStore):
+        def __init__(self, data=None):
+            super().__init__(data)
+            self.profile_reads = 0
+
+        def get(self, path):
+            if path.startswith("users/"):
+                self.profile_reads += 1
+            return super().get(path)
+
+    dealers = {
+        f"uid{i:03}": {"status": "pending", "applied": i, "name": f"Dealer {i}"}
+        for i in range(150)
+    }
+    store = CountingStore({"dealers": dealers})
+
+    result = dealer.admin_applications(store, ADMIN, {"status": "pending"})
+
+    assert len(result["applications"]) == 100
+    assert result["applications"][0]["uid"] == "uid149"
+    assert store.profile_reads == 100
+
+
 # --------------------------------------------------------------------------- no secrets leak
 
 
