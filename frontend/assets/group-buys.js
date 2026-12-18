@@ -15,7 +15,6 @@ import {
   report,
   watchAuth,
   connectionState,
-  reconnectNow,
   onConnectionRestored,
   onTabResumed,
 } from "./core.js";
@@ -353,9 +352,9 @@ function render() {
             : "The database did not answer in time. Check your internet connection and try again."
           : "Check your internet connection and refresh the page.") +
       '</p><button type="button" class="btn btn-main" data-action="' +
-      (loadError === "timeout" ? "reconnectData" : "retryList") +
+      ("retryList") +
       '">' +
-      (loadError === "timeout" ? "Reconnect" : "Try again") +
+      "Try again" +
       "</button></div>";
     return;
   }
@@ -878,13 +877,6 @@ addEventListener("keydown", (e) => {
 bindActions({
   loadMore,
   retryList: () => startNewestListener(),
-  reconnectData: () => {
-    loaded = false;
-    loadError = "";
-    render();
-    if (!reconnectNow()) location.reload();
-    setTimeout(retryListIfHung, 1500);
-  },
   setFilter,
   openCreate,
   closeModal,
