@@ -607,6 +607,65 @@ def test_reports_can_be_listed_and_closed():
     assert dealer.admin_reports(store, ADMIN, {})["reports"] == []
 
 
+def test_admin_users_uses_a_bounded_recent_query_and_bounded_dealer_reads():
+    class IndexedStore(MemoryStore):
+        def __init__(self):
+            super().__init__({"dealers": {"u149": {"status": "approved", "verified": True}}})
+            self.queried = None
+            self.dealer_reads = 0
+
+        def recent_by(self, path, child, count):
+            self.queried = (path, child, count)
+            return {
+                f"u{i:03}": {"name": f"User {i}", "updated": i}
+                for i in range(149, 99, -1)
+            }
+
+        def get(self, path):
+            if path.startswith("dealers/"):
+                self.dealer_reads += 1
+            elif path == "users":
+                raise AssertionError("admin user list must not download the full users tree")
+            return super().get(path)
+
+    store = IndexedStore()
+    result = dealer.admin_users(store, ADMIN, {"limit": 50})
+
+    assert store.queried == ("users", "updated", 50)
+    assert len(result["users"]) == 50
+    assert store.dealer_reads == 50
+    assert result["users"][0]["uid"] == "u149"
+
+
+def test_admin_delete_user_uses_indexed_post_lookup():
+    class IndexedStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.lookup = None
+
+        def matching(self, path, child, value):
+            self.lookup = (path, child, value)
+            return {"-p1": {"uid": value}, "-p2": {"uid": value}}
+
+        def get(self, path):
+            if path == "posts":
+                raise AssertionError("delete user must not download every post")
+            return super().get(path)
+
+    store = IndexedStore()
+    monkeypatch = None
+    # Auth disabling is isolated from this database query test.
+    original = core.disable_account
+    core.disable_account = lambda uid: True
+    try:
+        result = dealer.admin_delete_user(store, ADMIN, {"uid": "plainUid777"})
+    finally:
+        core.disable_account = original
+
+    assert store.lookup == ("posts", "uid", "plainUid777")
+    assert result["removedPosts"] == 2
+
+
 def test_admin_reports_fetches_posts_only_for_the_bounded_result():
     class CountingStore(MemoryStore):
         def __init__(self, data=None):
