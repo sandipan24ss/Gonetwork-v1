@@ -551,11 +551,32 @@ class FirebaseStore:
         return len(node) if isinstance(node, dict) else 0
 
     def recent(self, path, count):
+        return self.recent_by(path, "created", count)
+
+    def recent_by(self, path, child, count):
         from firebase_admin import db
 
+        safe_path(path)
+        if not isinstance(child, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", child):
+            raise ValidationError("Invalid query.")
+        count = whole(count, "Limit", 1, 1000)
         return (
             self._run(
-                lambda: db.reference(safe_path(path)).order_by_child("created").limit_to_last(count).get()
+                lambda: db.reference(path).order_by_child(child).limit_to_last(count).get()
+            )
+            or {}
+        )
+
+    def matching(self, path, child, value):
+        """Fetch only rows whose indexed child exactly matches a value."""
+        from firebase_admin import db
+
+        safe_path(path)
+        if not isinstance(child, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", child):
+            raise ValidationError("Invalid query.")
+        return (
+            self._run(
+                lambda: db.reference(path).order_by_child(child).equal_to(value).get()
             )
             or {}
         )
