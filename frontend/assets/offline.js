@@ -28,29 +28,3 @@ if ("serviceWorker" in navigator) {
     .catch(() => {});
 }
 
-/* The last resort: let the person wipe the browser's saved copy of the site. */
-function clearCachesAndReload() {
-  const done = () => location.reload();
-  const cachesApi = window.caches;
-  const swApi = window.navigator.serviceWorker;
-  Promise.resolve()
-    .then(() => (swApi ? swApi.getRegistrations() : []))
-    .then((regs) => Promise.all(regs.map((r) => r.unregister())))
-    .then(() => (cachesApi ? cachesApi.keys() : []))
-    .then((keys) => Promise.all(keys.map((k) => cachesApi.delete(k))))
-    .then(() => {
-      /* Only this app's own cached copy. localStorage.clear() used to run here, which wiped the
-         keys Firebase uses to remember a login - so the user came back signed out and blamed the
-         app. Nothing outside the gn: namespace is touched any more. */
-      try {
-        Object.keys(localStorage)
-          .filter((k) => k.startsWith("gn:"))
-          .forEach((k) => localStorage.removeItem(k));
-      } catch {
-        /* private mode */
-      }
-    })
-    .then(done)
-    .catch(done);
-}
-addEventListener("gn:hard-reload", clearCachesAndReload);
