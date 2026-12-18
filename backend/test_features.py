@@ -1534,6 +1534,7 @@ def _fake_firebase_auth(monkeypatch):
     module = types.ModuleType("firebase_admin")
     auth = types.ModuleType("firebase_admin.auth")
     auth.set_custom_user_claims = lambda *a, **k: None
+    auth.get_user = lambda uid_: types.SimpleNamespace(custom_claims={})
     auth.update_user = lambda *a, **k: None
     auth.revoke_refresh_tokens = lambda *a, **k: None
     module.auth = auth
@@ -1554,6 +1555,34 @@ def test_demoting_an_admin_takes_effect_on_the_next_request(monkeypatch):
 
     core.set_admin_claim("adminUid999", False)
     assert core._TOKEN_CACHE == {}, "the old verdict is gone, so the next call re-checks the claim"
+
+
+def test_admin_claim_updates_preserve_other_custom_claims(monkeypatch):
+    monkeypatch.setattr(core, "_app", object())
+    auth = _fake_firebase_auth(monkeypatch)
+    record = types.SimpleNamespace(custom_claims={"subscription": "pro", "support": True})
+    writes = []
+    auth.get_user = lambda uid_: record
+    auth.set_custom_user_claims = lambda uid_, claims: writes.append(claims)
+
+    core.set_admin_claim("adminUid999", True)
+    assert writes[-1] == {"subscription": "pro", "support": True, "admin": True}
+
+    record.custom_claims = writes[-1]
+    core.set_admin_claim("adminUid999", False)
+    assert writes[-1] == {"subscription": "pro", "support": True}
+
+
+def test_admin_logout_clears_claims_only_when_no_other_claims_remain(monkeypatch):
+    monkeypatch.setattr(core, "_app", object())
+    auth = _fake_firebase_auth(monkeypatch)
+    record = types.SimpleNamespace(custom_claims={"admin": True})
+    writes = []
+    auth.get_user = lambda uid_: record
+    auth.set_custom_user_claims = lambda uid_, claims: writes.append(claims)
+
+    core.set_admin_claim("adminUid999", False)
+    assert writes == [None]
 
 
 def test_disabling_an_account_drops_its_cached_verdict(monkeypatch):
