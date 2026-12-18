@@ -249,36 +249,9 @@
     reloadBtn.textContent = "Reload the page";
     actions.appendChild(reloadBtn);
     actions.appendChild(document.createTextNode(" "));
-    var connectHint = document.createElement("p");
-    connectHint.className = "boot-hint";
-    connectHint.textContent =
-      "If it still won't load, the connection to the database may be stuck. Reconnect to fix it without losing anything.";
-    var reconnectBtn = document.createElement("button");
-    reconnectBtn.type = "button";
-    reconnectBtn.className = "boot-retry";
-    reconnectBtn.textContent = "Reconnect to the database";
-    reconnectBtn.addEventListener("click", function () {
-      var go = window.GNReconnect;
-      if (typeof go !== "function") return;
-      reconnectBtn.disabled = true;
-      reconnectBtn.textContent = "Reconnecting…";
-      var ok = go();
-      setTimeout(function () {
-        if (!ok) {
-          reconnectBtn.disabled = false;
-          reconnectBtn.textContent = "Reconnect to the database";
-          return;
-        }
-        location.reload();
-      }, 1200);
-    });
     el.querySelector(".boot-hint").textContent =
       "If this keeps happening, check your internet connection, then reload.";
-    if (window.GNReconnect) {
-      actions.appendChild(reconnectBtn);
-      actions.appendChild(document.createTextNode(" "));
-      el.appendChild(connectHint);
-    }
+
     reloadBtn.addEventListener("click", function () {
       location.reload();
     });
