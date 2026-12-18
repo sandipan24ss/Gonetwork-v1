@@ -528,33 +528,16 @@ export function withTimeout(promise, ms, message) {
   });
 }
 
-/* Thresholds for the tab-resume probe. Named so the tests assert on the same numbers the code uses. */
+/* A backgrounded page only needs fresh data after a meaningful absence. Firebase's SDK
+   handles socket reconnection and token refresh; this helper decides only when page data is stale. */
 export const RESUME = {
-  hiddenMsBeforeProbe: 15000, // a quick tab switch is not worth a round trip
-  hiddenMsBeforeRefetch: 60000, // this stale, the on-screen data is assumed out of date
-  hiddenMsBeforeTokenRefresh: 600000, // 10 minutes: long enough for a token to be worth re-reading
-  debounceMs: 2000, // the same resume reported twice (visibility + pageshow) runs once
-  /* A back/forward-cache restore or a wake from the freezer has NO known absence, so it is treated
-     as at least this long: long enough to earn the probe and a refetch, short enough not to force a
-     token refresh on a tab that was merely frozen for a moment. */
+  hiddenMsBeforeRefetch: 60000,
+  debounceMs: 2000,
   restoreTrustMs: 60000,
 };
 
-/**
- * What should happen when the tab comes back? Pure: takes the numbers, returns the plan.
- *
- *   probe    - ask the database whether the socket is really alive (always, once awake)
- *   refetch  - re-ask for data EVEN IF something is on screen
- *   refresh  - re-read the login token (it may have expired while the tab slept)
- *
- * A connection that was already down counts as "hidden too long": nothing arrived while it was
- * down, so whatever is on screen is stale whatever the clock says.
- */
+/** Return whether page modules should refresh after the tab becomes active again. */
 export function resumePlan({ hiddenMs = 0, healthy = true } = {}) {
   const slept = Number(hiddenMs) || 0;
-  return {
-    probe: slept >= RESUME.hiddenMsBeforeProbe,
-    refetch: healthy === false || slept >= RESUME.hiddenMsBeforeRefetch,
-    refresh: slept >= RESUME.hiddenMsBeforeTokenRefresh,
-  };
+  return { refetch: healthy === false || slept >= RESUME.hiddenMsBeforeRefetch };
 }
