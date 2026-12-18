@@ -397,6 +397,10 @@ def test_admin_login_needs_the_environment_to_be_configured():
         dealer.admin_login(MemoryStore(), ADMIN, {"email": "boss@g.network", "password": "x"})
 
 
+def test_admin_login_has_a_separate_brute_force_limit():
+    assert core.LIMITS["admin-login"] == [(5, 900), (20, 86400)]
+
+
 def test_admin_login_sets_the_claim_only_for_the_real_admin_account(admin_env, monkeypatch):
     monkeypatch.setattr(core, "set_admin_claim", lambda uid, on: dealer_calls.append((uid, on)))
     store = MemoryStore()
