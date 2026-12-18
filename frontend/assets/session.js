@@ -212,67 +212,6 @@
   window.addEventListener("pagehide", clearNavigationFallback);
   window.addEventListener("pageshow", clearNavigationFallback);
 
-  /* ---------- stuck detector ----------
-     The failure is "the page is on screen but still showing loading placeholders". Whatever the
-     cause underneath (dead socket, hung login, a promise that never settled), the visible symptom is
-     the same, so it is watched for directly:
-       15 s stuck while the tab is visible -> rebuild the database socket and re-check the login;
-       30 s stuck                           -> reload the page (at most once every 3 minutes);
-       still stuck after that               -> the error card with the log. */
-  var stuckSince = 0;
-  var stage = 0;
-  function loadingShown() {
-    return !!document.querySelector('.skel-card, .skel-stack, #feed[aria-busy="true"], .loader-overlay:not([hidden])');
-  }
-  setInterval(function () {
-    if (document.visibilityState !== "visible" || navigator.onLine === false) {
-      stuckSince = 0;
-      stage = 0;
-      return;
-    }
-    if (!loadingShown()) {
-      stuckSince = 0;
-      stage = 0;
-      return;
-    }
-    if (!stuckSince) stuckSince = Date.now();
-    var age = Date.now() - stuckSince;
-    if (stage === 0 && age > 15000) {
-      stage = 1;
-      log("stuck 15s on a loading state: rebuilding the database connection");
-      try {
-        if (typeof window.GNReconnect === "function") window.GNReconnect();
-      } catch (e) {
-        log("reconnect failed: " + e);
-      }
-    } else if (stage === 1 && age > 30000) {
-      stage = 2;
-      var key = "gn:stuckreload";
-      var last = 0;
-      try {
-        last = Number(sessionStorage.getItem(key) || 0);
-      } catch (e) {
-        /* ignore */
-      }
-      if (!last || Date.now() - last > 3 * 60 * 1000) {
-        try {
-          sessionStorage.setItem(key, String(Date.now()));
-        } catch (e) {
-          /* ignore */
-        }
-        log("stuck 30s: reloading the page");
-        location.reload();
-      } else {
-        log("stuck 30s again right after a reload: showing the details card");
-        showError(
-          "This page is stuck loading",
-          "It did not finish loading even after a reload. The details below show which step stopped.",
-        );
-        showPanel();
-      }
-    }
-  }, 3000);
-
   /* The panel is created lazily, so it may not exist yet when the header needs to change. */
   function panelIsShown() {
     var panel = document.getElementById("bootError");
@@ -397,11 +336,6 @@
     reloadBtn.textContent = "Reload the page";
     actions.appendChild(reloadBtn);
     actions.appendChild(document.createTextNode(" "));
-    var hardBtn = document.createElement("button");
-    hardBtn.type = "button";
-    hardBtn.className = "boot-retry boot-hard";
-    hardBtn.textContent = "Clear saved files and reload";
-    actions.appendChild(hardBtn);
     var connectHint = document.createElement("p");
     connectHint.className = "boot-hint";
     connectHint.textContent =
@@ -434,18 +368,6 @@
     }
     reloadBtn.addEventListener("click", function () {
       location.reload();
-    });
-    /* For a cached copy that is itself broken: drop the saved files and start clean. Runs in
-       offline.js, which is already loaded by the time this panel can appear. */
-    hardBtn.addEventListener("click", function () {
-      try {
-        window.dispatchEvent(new Event("gn:hard-reload"));
-      } catch {
-        /* fall through to a plain reload */
-      }
-      setTimeout(function () {
-        location.reload(); // only reached if nothing handled the event
-      }, 400);
     });
     var more = document.createElement("details");
     more.className = "boot-details";
@@ -515,34 +437,11 @@
     );
   }
 
-  function autoHeal() {
-    try {
-      if (navigator.onLine === false) return false; // no network: a reload cannot help
-      var key = "gn:autoheal";
-      var last = Number(sessionStorage.getItem(key) || 0);
-      if (last && Date.now() - last < 5 * 60 * 1000) return false; // already tried recently
-      sessionStorage.setItem(key, String(Date.now()));
-      log("auto-heal: clearing saved files and reloading once");
-      window.dispatchEvent(new Event("gn:hard-reload"));
-      setTimeout(function () {
-        location.reload(); // only reached if nothing handled the event
-      }, 1500);
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-
   /* Last resort for a page that never got as far as running its own module: show it anyway. */
   var watchdog = setTimeout(function () {
     if (document.documentElement.getAttribute("data-boot") === "ready") return;
     if (document.documentElement.getAttribute("data-boot-detail")) return; // already explained
-    /* The thing that used to fix this was the user clearing the browser's data. Do the safe half of
-       that for them, ONCE: drop this site's saved copies and reload. A flag in sessionStorage stops
-       it ever looping, and a page that really cannot load (blocked CDN, no network) still ends on
-       the visible card below after that one retry. */
-    log("watchdog fired: page did not finish booting");
-    if (autoHeal()) return;
+    /* Never clear browser storage or reload automatically. Explain the failure and let the user decide. */
     updateHeader();
     markDeadControls();
     showError(
