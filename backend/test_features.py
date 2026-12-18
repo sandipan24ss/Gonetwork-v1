@@ -1600,6 +1600,7 @@ def _fake_firebase_auth(monkeypatch):
     auth = types.ModuleType("firebase_admin.auth")
     auth.set_custom_user_claims = lambda *a, **k: None
     auth.get_user = lambda uid_: types.SimpleNamespace(custom_claims={})
+    auth.UserNotFoundError = type("UserNotFoundError", (Exception,), {})
     auth.update_user = lambda *a, **k: None
     auth.revoke_refresh_tokens = lambda *a, **k: None
     module.auth = auth
