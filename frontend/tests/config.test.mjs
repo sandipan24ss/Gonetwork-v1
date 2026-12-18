@@ -523,9 +523,9 @@ test("a failed read offers a way to try again rather than only a reload", () => 
   const gb = readFileSync(join(root, "assets", "group-buys.js"), "utf8");
   const msgs = readFileSync(join(root, "assets", "messages.js"), "utf8");
   const home = readFileSync(join(root, "assets", "home.js"), "utf8");
-  assert.match(gb, /retryList|reconnectData/, "group buys must offer a retry");
-  assert.match(msgs, /retryInbox|reconnectData/, "messages must offer a retry");
-  assert.match(home, /data-action="reconnectData"/, "the feed must offer a reconnect");
+  assert.match(gb, /retryList/, "group buys must offer a normal retry");
+  assert.match(msgs, /retryInbox/, "messages must offer a normal retry");
+  assert.match(home, /data-action="retryFeed"/, "the feed must offer a normal retry");
 });
 
 /* ---------- a dropped database socket must be noticed ---------- */
