@@ -177,11 +177,8 @@ let lastDoneAt = 0;
 let resuming = null;
 let lastUnhealthy = false;
 
-/* WALL CLOCK, not performance.now(). A device that sleeps stops `performance.now()` (it measures
-   time the process was running), so a phone asleep for ten minutes could report a two-second
-   absence - and the probe, the refetch and the token refresh would all be skipped. `Date.now()`
-   keeps counting while the tab is frozen. It can move backwards (a clock correction), which
-   hiddenFor() clamps to zero. */
+/* Use wall-clock time because Date.now() continues advancing while a background tab is frozen.
+   Clamp clock corrections so a negative duration never causes a needless refresh. */
 function nowMs() {
   return Date.now();
 }
@@ -197,8 +194,7 @@ function markHidden() {
   lastResumeAt = 0;
 }
 
-/** How long since the last accepted resume finished, or Infinity if none has. This is what tells
-    "we just recovered and it worked" apart from "we recovered and it did not". */
+/** Time since the last resume finished, used only to debounce duplicate browser events. */
 function sinceLastResume() {
   return lastDoneAt ? nowMs() - lastDoneAt : Infinity;
 }
@@ -206,14 +202,10 @@ function sinceLastResume() {
 /* Run page resume handlers once per lifecycle event burst. */
 function runResume(restore) {
   if (resuming) return resuming;
-  resuming = (async () => {
-    try {
-      return await doResume(restore === true);
-    } finally {
-      resuming = null;
-      lastDoneAt = nowMs();
-    }
-  })();
+  resuming = Promise.resolve(doResume(restore === true)).finally(() => {
+    resuming = null;
+    lastDoneAt = nowMs();
+  });
   return resuming;
 }
 
@@ -224,7 +216,7 @@ function browserOffline() {
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
-async function doResume(restore) {
+function doResume(restore) {
   /* A back/forward-cache restore or long-hidden tab may need fresh page data. The database
      connection itself is left to Firebase; this lifecycle hook only tells page modules when
      to refresh their own visible data. */
@@ -256,13 +248,10 @@ export function onTabResumed(fn) {
   };
 }
 
-/* Every lifecycle event funnels through here. Three rules, in order:
-   1. a recovery already in flight owns the tab: share it, never start a second one;
-   2. returning to a tab fires several events at once (visibilitychange + resume + focus + pageshow,
-      and often online): debounce them into ONE recovery;
-   3. after a recovery that said "unhealthy", the very next return is allowed through even if it is
-      inside the debounce window - that is the "I came back, it was still broken, I came back again"
-      case, and swallowing it is what left a page dead until a reload. */
+/* Every lifecycle event funnels through here:
+   - share an in-flight resume rather than duplicate work;
+   - debounce the event burst browsers fire for one return;
+   - let a new online event through immediately after an offline return. */
 function maybeResume(why) {
   if (resuming) {
     report("core: resume event during a running recovery, shared it (" + why + ")");
