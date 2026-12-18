@@ -459,6 +459,19 @@ def _count(rows):
     return len(rows) if isinstance(rows, dict) else 0
 
 
+def _matching(store, path, child, value):
+    """Use an indexed Firebase query when available; keep simple test stores compatible."""
+    query = getattr(store, "matching", None)
+    if callable(query):
+        return query(path, child, value)
+    rows = store.get(path) or {}
+    return {
+        key: row
+        for key, row in (rows.items() if isinstance(rows, dict) else [])
+        if isinstance(row, dict) and row.get(child) == value
+    }
+
+
 def _count_of(store, path):
     """Exact record count for a path, using the store's cheap shallow read when it has one.
 
@@ -476,20 +489,18 @@ def admin_stats(store, user, data):
     core.require_dict(data or {})
     core.hit(store, user["uid"], "any")
 
-    dealers = store.get("dealers") or {}
-    dealers = dealers if isinstance(dealers, dict) else {}
-    statuses = [row.get("status") for row in dealers.values() if isinstance(row, dict)]
-    reports = store.get("moderationReports") or {}
-    reports = reports if isinstance(reports, dict) else {}
-    open_reports = sum(1 for row in reports.values() if isinstance(row, dict) and row.get("status") == "open")
+    approved = _matching(store, "dealers", "status", "approved")
+    pending = _matching(store, "dealers", "status", "pending")
+    rejected = _matching(store, "dealers", "status", "rejected")
+    open_reports = _matching(store, "moderationReports", "status", "open")
     return {
         "users": _count_of(store, "users"),
         "posts": _count_of(store, "posts"),
-        "dealers": statuses.count("approved"),
-        "pendingApplications": statuses.count("pending"),
-        "rejectedApplications": statuses.count("rejected"),
+        "dealers": len(approved),
+        "pendingApplications": len(pending),
+        "rejectedApplications": len(rejected),
         "groupBuys": _count_of(store, "groupBuys"),
-        "openReports": open_reports,
+        "openReports": len(open_reports),
     }
 
 
@@ -576,10 +587,10 @@ def admin_posts(store, user, data):
     data = core.require_dict(data or {})
     core.hit(store, user["uid"], "any")
     limit = core.whole(data.get("limit") or 50, "Limit", 1, 100)
-    reports = store.get("moderationReports") or {}
+    reports = _matching(store, "moderationReports", "status", "open")
     by_post = {}
     for row in (reports.values() if isinstance(reports, dict) else []):
-        if isinstance(row, dict) and row.get("status") == "open":
+        if isinstance(row, dict):
             by_post[row.get("postId")] = by_post.get(row.get("postId"), 0) + 1
 
     recent = store.recent("posts", limit)
@@ -767,7 +778,7 @@ def admin_reports(store, user, data):
     require_admin(user)
     core.require_dict(data or {})
     core.hit(store, user["uid"], "any")
-    rows = store.get("moderationReports") or {}
+    rows = _matching(store, "moderationReports", "status", "open")
     candidates = [
         (key, row)
         for key, row in (rows.items() if isinstance(rows, dict) else [])
