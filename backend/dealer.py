@@ -83,7 +83,11 @@ def verified_flags(store, user_ids, limit=200):
         return {}
     if len(wanted) > limit:
         wanted = set(list(wanted)[:limit])
-    rows = store.get("dealers")
+    matching = getattr(store, "matching", None)
+    if callable(matching):
+        rows = matching("dealers", "verified", True)
+    else:
+        rows = store.get("dealers")
     if not isinstance(rows, dict):
         return {}
     return {
@@ -513,11 +517,15 @@ def admin_applications(store, user, data):
     if wanted not in ("pending", "approved", "rejected", "withdrawn", "all"):
         raise ValidationError("Unknown application status.")
 
-    rows = store.get("dealers") or {}
+    if wanted == "all":
+        recent_by = getattr(store, "recent_by", None)
+        rows = recent_by("dealers", "applied", 100) if callable(recent_by) else store.get("dealers")
+    else:
+        rows = _matching(store, "dealers", "status", wanted)
     candidates = [
         (uid, row)
         for uid, row in (rows.items() if isinstance(rows, dict) else [])
-        if isinstance(row, dict) and (wanted == "all" or row.get("status") == wanted)
+        if isinstance(row, dict)
     ]
     candidates.sort(key=lambda item: int(item[1].get("applied") or 0), reverse=True)
 
