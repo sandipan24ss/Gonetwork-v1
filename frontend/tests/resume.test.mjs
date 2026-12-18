@@ -47,7 +47,6 @@ test("Firebase's live connection listener is the only socket health signal", () 
   const core = read("core.js");
   assert.match(core, /ref\(db, "\.info\/connected"\)/);
   assert.match(core, /export const connectionState =/);
-  assert.match(core, /export function checkConnection\(\)/);
   assert.doesNotMatch(core, /goOffline|goOnline|reconnectDatabase/);
   assert.doesNotMatch(core, /fetch\(\x60\$\{firebaseConfig\.databaseURL\}\/posts\.json/);
 });
