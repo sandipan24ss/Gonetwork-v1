@@ -1662,6 +1662,23 @@ def test_disabling_an_account_drops_its_cached_verdict(monkeypatch):
     assert core._TOKEN_CACHE == {}
 
 
+def test_disabling_an_account_clears_cache_even_if_token_revocation_fails(monkeypatch):
+    monkeypatch.setattr(core, "TOKEN_TTL", 60)
+    core._TOKEN_CACHE.clear()
+    monkeypatch.setattr(core, "_app", object())
+    auth = _fake_firebase_auth(monkeypatch)
+    monkeypatch.setattr(auth, "update_user", lambda *a, **k: None)
+
+    def fail_revoke(*args, **kwargs):
+        raise RuntimeError("temporary revocation outage")
+
+    monkeypatch.setattr(auth, "revoke_refresh_tokens", fail_revoke)
+    core._cached_verification("bad-actor", lambda: {"uid": "plainUid777", "exp": 9999999999})
+    with pytest.raises(core.ServiceUnavailable):
+        core.disable_account("plainUid777")
+    assert core._TOKEN_CACHE == {}, "a disabled account must not retain a cached valid token"
+
+
 # ---------------- membership-index backfill ----------------
 
 def test_rebuild_group_index_is_admin_only():
