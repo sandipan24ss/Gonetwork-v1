@@ -603,6 +603,34 @@ def test_reports_can_be_listed_and_closed():
     assert dealer.admin_reports(store, ADMIN, {})["reports"] == []
 
 
+def test_admin_reports_fetches_posts_only_for_the_bounded_result():
+    class CountingStore(MemoryStore):
+        def __init__(self, data=None):
+            super().__init__(data)
+            self.post_reads = 0
+
+        def get(self, path):
+            if path.startswith("posts/"):
+                self.post_reads += 1
+            return super().get(path)
+
+    reports = {
+        f"r{i}": {"status": "open", "postId": f"p{i}", "created": i}
+        for i in range(150)
+    }
+    posts = {
+        f"p{i}": {"product": f"Product {i}", "author": "Buyer", "uid": "meUid123"}
+        for i in range(150)
+    }
+    store = CountingStore({"moderationReports": reports, "posts": posts})
+
+    result = dealer.admin_reports(store, ADMIN, {})
+
+    assert len(result["reports"]) == 100
+    assert result["reports"][0]["id"] == "r149"
+    assert store.post_reads == 100
+
+
 # --------------------------------------------------------------------------- no secrets leak
 
 
