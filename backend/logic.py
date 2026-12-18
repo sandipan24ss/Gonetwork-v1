@@ -152,7 +152,7 @@ def _close_reports_for(store, post_id):
     else:
         rows = store.get("moderationReports")
     if not isinstance(rows, dict):
-        return 0
+        return {}
     closed = {
         f"moderationReports/{key}/status": "closed"
         for key, row in rows.items()
