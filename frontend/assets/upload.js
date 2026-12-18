@@ -89,7 +89,7 @@ export async function uploadImage(file, onProgress) {
   const [limits, body] = await Promise.all([uploadRules(), shrinkImage(file)]);
   if (limits.configured === false) throw new Error("Image uploads are not available right now.");
   if (body.size > Math.min(limits.max_bytes || MAX_IMAGE_BYTES, MAX_IMAGE_BYTES))
-    throw new Error("That picture is too large. The limit is 5 MB.");
+    throw new Error("That picture is too large. The limit is 4 MB.");
 
   /* One request, raw bytes, same origin as every other API call. */
   const data = await api("/images/upload", null, { rawBody: body, onProgress });
