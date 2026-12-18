@@ -61,6 +61,7 @@
   --text-xs: 12px; /* captions, meta */
   --text-sm: 13.5px; /* labels, hints */
   --text-base: 15px; /* body */
+  --text-input: 16px; /* prevents mobile browsers zooming focused form controls */
   --text-md: 16.5px; /* body emphasis, card titles */
   --text-lg: 20px; /* section headings */
   --text-xl: 26px; /* page headings */
@@ -94,6 +95,7 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
+  --radius-sheet: 24px; /* raised bottom-sheet corners */
   --radius-full: 999px;
 
   /* ---------- depth ----------
