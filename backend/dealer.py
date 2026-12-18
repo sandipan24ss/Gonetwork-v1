@@ -755,15 +755,23 @@ def admin_reports(store, user, data):
     core.require_dict(data or {})
     core.hit(store, user["uid"], "any")
     rows = store.get("moderationReports") or {}
+    candidates = [
+        (key, row)
+        for key, row in (rows.items() if isinstance(rows, dict) else [])
+        if isinstance(row, dict) and row.get("status") == "open"
+    ]
+    candidates.sort(key=lambda item: int(item[1].get("created") or 0), reverse=True)
+
+    # Bound database reads as well as the response size. Fetching each post before slicing the
+    # result made this endpoint perform one extra read for every historical open report.
     out = []
-    for key, row in (rows.items() if isinstance(rows, dict) else []):
-        if not isinstance(row, dict) or row.get("status") != "open":
-            continue
-        post = store.get(f"posts/{row.get('postId')}")
+    for key, row in candidates[:100]:
+        post_id = row.get("postId")
+        post = store.get(f"posts/{post_id}") if isinstance(post_id, str) and post_id else None
         out.append(
             {
                 "id": key,
-                "postId": row.get("postId", ""),
+                "postId": post_id or "",
                 "reporter": row.get("reporter", ""),
                 "reason": row.get("reason", ""),
                 "created": row.get("created"),
@@ -778,8 +786,7 @@ def admin_reports(store, user, data):
                 ),
             }
         )
-    out.sort(key=lambda item: int(item.get("created") or 0), reverse=True)
-    return {"reports": out[:100]}
+    return {"reports": out}
 
 
 def admin_close_report(store, user, data):
