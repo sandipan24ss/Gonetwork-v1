@@ -327,7 +327,7 @@ def test_the_rules_endpoint_never_reveals_the_key(monkeypatch):
     monkeypatch.setenv("IMGBB_API_KEY", "secret-key-123")
     out = dealer.image_upload_rules(MemoryStore(), ME, {})
     assert out["configured"] is True
-    assert out["max_bytes"] == 5 * 1024 * 1024
+    assert out["max_bytes"] == 4 * 1024 * 1024
     assert "secret-key-123" not in str(out)
     assert "endpoint" not in out, "the browser is never pointed at ImgBB"
 
