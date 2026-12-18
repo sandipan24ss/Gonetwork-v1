@@ -97,6 +97,10 @@ async function loadCore({ onLine = true, socketAnswers = true, ids = ["netStatus
       }
       return () => listeners.delete(callback);
     };
+    globalThis.__setConnected = (value) => {
+      connected = value;
+      for (const callback of listeners) callback({ val: () => connected });
+    };
     export const goOffline = () => {
       connected = false;
       globalThis.__offlineCalls.push(1);
@@ -165,6 +169,7 @@ async function loadCore({ onLine = true, socketAnswers = true, ids = ["netStatus
     probes,
     offlineCalls,
     onlineCalls,
+    setConnected: (value) => globalThis.__setConnected(value),
     banner: () => dom.nodes.netStatus,
     /* core.js arms a 9s auth-deadline timer at import; it fires after some tests have finished.
        Every global it touches must therefore stay defined for the whole file, or a late timer
@@ -186,194 +191,123 @@ async function loadCore({ onLine = true, socketAnswers = true, ids = ["netStatus
   };
 }
 
-/* ---------- the banner ---------- */
+/* ---------- native SDK connection and page lifecycle ---------- */
 
-test("clearStatus does not erase text that offline.js wrote", async () => {
-  const ctx = await loadCore({ onLine: false });
-  try {
-    const banner = ctx.banner();
-    // offline.js wrote its notice; the resume flow must not have claimed it
-    banner.textContent = "You are offline. Changes will not save until you reconnect.";
-    ctx.mod.__clearStatusForTests();
-    assert.equal(
-      banner.textContent,
-      "You are offline. Changes will not save until you reconnect.",
-      "another writer's notice must survive",
-    );
-  } finally {
-    ctx.restore();
-  }
-});
-
-test("clearStatus does erase the resume flow's own text, and drops its class", async () => {
+test("the live SDK signal reports connection transitions", async () => {
   const ctx = await loadCore();
   try {
-    const banner = ctx.banner();
-    ctx.mod.__sayStatusForTests("Reconnecting…");
-    assert.equal(banner.textContent, "Reconnecting…");
-    assert.equal(banner.hidden, undefined, "core.js must never touch `hidden`");
-    ctx.mod.__clearStatusForTests();
-    assert.equal(banner.textContent, "", "its own text is cleared");
-    assert.equal(banner.classList.contains("net-banner-action"), false);
+    assert.equal(ctx.mod.connectionState(), "up");
+    ctx.setConnected(false);
+    assert.equal(ctx.mod.connectionState(), "down");
+    ctx.setConnected(true);
+    assert.equal(ctx.mod.connectionState(), "up");
+    assert.equal(ctx.probes.length, 0, "connection state must not trigger a separate HTTP probe");
+    assert.equal(ctx.offlineCalls.length, 0);
+    assert.equal(ctx.onlineCalls.length, 0);
   } finally {
     ctx.restore();
   }
 });
 
-test("ownership is re-earned per message: clearing once is enough, twice is harmless", async () => {
+test("page listeners are notified when Firebase restores its own connection", async () => {
   const ctx = await loadCore();
   try {
-    const banner = ctx.banner();
-    ctx.mod.__sayStatusForTests("Reconnecting…");
-    ctx.mod.__clearStatusForTests();
-    // offline.js writes right after our clear: a second clear must not touch it
-    banner.textContent = "You are offline.";
-    ctx.mod.__clearStatusForTests();
-    assert.equal(banner.textContent, "You are offline.");
+    let restored = 0;
+    ctx.mod.onConnectionRestored(() => restored++);
+    ctx.setConnected(false);
+    assert.equal(restored, 0);
+    ctx.setConnected(true);
+    assert.equal(restored, 1);
+    ctx.setConnected(true);
+    assert.equal(restored, 1, "repeated connected=true events are not new recovery transitions");
   } finally {
     ctx.restore();
   }
 });
 
-test("the reload prompt is ours, and clearing it leaves an empty banner", async () => {
+test("a quick tab switch keeps current data and performs no network recovery", async () => {
   const ctx = await loadCore();
   try {
-    const banner = ctx.banner();
-    ctx.mod.__offerReloadForTests();
-    assert.match(banner.innerHTML, /data-gn-action="reload"/);
-    assert.equal(banner.classList.contains("net-banner-action"), true);
-    ctx.mod.__clearStatusForTests();
-    assert.equal(banner.textContent, "");
-    assert.equal(banner.classList.contains("net-banner-action"), false);
+    const plans = [];
+    ctx.mod.onTabResumed((plan) => plans.push(plan));
+    await ctx.hide();
+    await ctx.show();
+    assert.equal(plans.length, 1);
+    assert.equal(plans[0].refetch, false);
+    assert.equal(ctx.probes.length, 0);
+    assert.equal(ctx.offlineCalls.length, 0);
+    assert.equal(ctx.onlineCalls.length, 0);
   } finally {
     ctx.restore();
   }
 });
 
-test("with the browser offline, the resume flow writes nothing at all", async () => {
+test("a bfcache restore refreshes page data without rebuilding Firebase", async () => {
+  const ctx = await loadCore();
+  try {
+    const plans = [];
+    ctx.mod.onTabResumed((plan) => plans.push(plan));
+    await ctx.win("pageshow", { persisted: true });
+    assert.equal(plans.length, 1);
+    assert.equal(plans[0].refetch, true);
+    assert.equal(ctx.probes.length, 0);
+    assert.equal(ctx.offlineCalls.length, 0);
+    assert.equal(ctx.onlineCalls.length, 0);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test("an offline resume marks page data stale but leaves reconnecting to the SDK", async () => {
   const ctx = await loadCore({ onLine: false });
   try {
-    const banner = ctx.banner();
-    banner.textContent = "You are offline. Changes will not save until you reconnect.";
-    ctx.mod.__sayStatusForTests("Reconnecting…");
-    assert.equal(
-      banner.textContent,
-      "You are offline. Changes will not save until you reconnect.",
-      "the offline notice wins: it is both true and already on screen",
-    );
-    ctx.mod.__offerReloadForTests();
-    assert.doesNotMatch(banner.innerHTML, /reload/, "no Reload button while there is no network");
+    const plans = [];
+    ctx.mod.onTabResumed((plan) => plans.push(plan));
+    await ctx.win("pageshow", { persisted: true });
+    assert.equal(plans[0].healthy, false);
+    assert.equal(plans[0].refetch, true);
+    assert.equal(ctx.probes.length, 0);
+    assert.equal(ctx.offlineCalls.length, 0);
+    assert.equal(ctx.onlineCalls.length, 0);
   } finally {
     ctx.restore();
   }
 });
 
-/* ---------- the probe ---------- */
-
-test("the probe checks the live server over uncached HTTP", async () => {
-  const ctx = await loadCore({ socketAnswers: true });
+test("lifecycle listeners are installed once, not on every resume", async () => {
+  const ctx = await loadCore();
   try {
-    assert.equal(await ctx.mod.checkConnection(), true);
-    const probe = ctx.probes.at(-1);
-    assert.match(probe.url, /\/posts\.json\?shallow=true$/);
-    assert.equal(probe.options.cache, "no-store");
-    assert.equal(probe.options.method, "GET");
-  } finally {
-    ctx.restore();
-  }
-  const dead = await loadCore({ socketAnswers: false });
-  try {
-    assert.match(coreSource, /PROBE_TIMEOUT_MS = 4000/);
-    assert.match(coreSource, /await waitForSocketConnected\(\)/);
-  } finally {
-    dead.restore();
-  }
-});
-
-test("a failed server probe rebuilds the socket and waits for its live signal", async () => {
-  const ctx = await loadCore({ socketAnswers: false });
-  try {
-    const started = Date.now();
-    assert.equal(await ctx.mod.checkConnection(), false);
-    assert.ok(Date.now() - started >= 3900, "it waited for the 4s deadline");
-    assert.equal(ctx.offlineCalls.length, 1, "goOffline was called");
-    assert.equal(ctx.onlineCalls.length, 1, "goOnline was called");
-  } finally {
-    ctx.restore();
-  }
-});
-
-/* ---------- runResume itself ---------- */
-
-test("resuming while the browser is offline skips the probe and leaves the notice alone", async () => {
-  const ctx = await loadCore({ onLine: false });
-  try {
-    const banner = ctx.banner();
-    banner.textContent = "You are offline. Changes will not save until you reconnect.";
-    const seen = [];
-    ctx.mod.onTabResumed((plan) => seen.push(plan));
-    const applied = await ctx.mod.__runResumeForTests();
-    assert.equal(applied.healthy, false, "the pages are told the truth");
-    assert.equal(applied.refetch, true, "and a dead network always means re-ask");
-    assert.equal(ctx.probes.length, 0, "no probe was made");
-    assert.equal(
-      banner.textContent,
-      "You are offline. Changes will not save until you reconnect.",
-      "offline.js's text is untouched",
-    );
-    assert.equal(seen.length, 1, "handlers still run, so a page can offer its own retry");
-  } finally {
-    ctx.restore();
-  }
-});
-
-test("a resume never writes banner.hidden, online or offline", async () => {
-  for (const onLine of [true, false]) {
-    const ctx = await loadCore({ onLine });
-    try {
-      ctx.mod.onTabResumed(() => {});
-      await ctx.mod.__runResumeForTests();
-      assert.equal(ctx.banner().hidden, undefined, "only CSS and offline.js decide visibility");
-    } finally {
-      ctx.restore();
+    for (let i = 0; i < 3; i++) {
+      await ctx.hide();
+      await ctx.show();
     }
-  }
-});
-
-test("an online resume with a live socket probes and clears its own line", async () => {
-  const ctx = await loadCore({ onLine: true, socketAnswers: true });
-  try {
-    const plan = { probe: true, refetch: false, refresh: false };
-    ctx.mod.onTabResumed(() => {});
-    // hiddenFor() is 0 in this sandbox, so ask for the probe path through the connection state:
-    ctx.mod.__sayStatusForTests("Reconnecting…");
-    assert.equal(ctx.banner().textContent, "Reconnecting…");
-    assert.equal(await ctx.mod.checkConnection(), true);
-    ctx.mod.__clearStatusForTests();
-    assert.equal(ctx.banner().textContent, "");
-    assert.equal(plan.refetch, false);
+    const listeners = ctx.dom.listeners;
+    assert.equal(listeners.visibilitychange.length, 1);
+    assert.equal(listeners.freeze.length, 1);
+    assert.equal(listeners.resume.length, 1);
+    assert.equal(listeners.pagehide.length, 1);
   } finally {
     ctx.restore();
   }
 });
 
-/* ---------- put the test environment back ----------
-   loadCore() records the original descriptor of every global it replaces and restore() only
-   reinstates `document`/`navigator`; `window`, `location`, `localStorage`, `URLSearchParams` and the
-   `__fakeAuth` / `__probes` / `__socketAnswers` / `__offlineCalls` / `__onlineCalls` stubs are kept
-   defined for the whole file so core.js's 9 s auth-deadline timer cannot throw after a test ends.
-   That is safe inside this file, but it must not survive the process: `node --test` may run another
-   test file in the same process, and it would then see a fake `window` and a stub `location`. */
-const fileStart = {};
-for (const name of ["window", "location", "localStorage", "URLSearchParams", "fetch"]) {
-  fileStart[name] = Object.getOwnPropertyDescriptor(globalThis, name);
-}
-const stubKeys = ["__fakeAuth", "__probes", "__socketAnswers", "__offlineCalls", "__onlineCalls"];
-
-process.on("exit", () => {
-  for (const [name, descriptor] of Object.entries(fileStart)) {
-    if (descriptor === undefined) delete globalThis[name];
-    else Object.defineProperty(globalThis, name, descriptor);
+test("the app never forces goOffline/goOnline or issues a health-probe fetch", async () => {
+  const ctx = await loadCore();
+  try {
+    ctx.setConnected(false);
+    await ctx.win("online");
+    ctx.setConnected(true);
+    assert.equal(ctx.offlineCalls.length, 0);
+    assert.equal(ctx.onlineCalls.length, 0);
+    assert.equal(ctx.probes.length, 0);
+  } finally {
+    ctx.restore();
   }
-  for (const key of stubKeys) delete globalThis[key];
 });
+
+test("boot recovery offers a normal page reload only", () => {
+  const session = readFileSync(join(root, "assets", "session.js"), "utf8");
+  assert.match(session, /Reload the page/);
+  assert.doesNotMatch(session, /GNReconnect|Reconnect to the database/);
+});
+
