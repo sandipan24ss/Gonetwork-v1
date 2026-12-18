@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as HTTPError
+from starlette.concurrency import run_in_threadpool
 
 import core
 import dealer
@@ -116,7 +117,7 @@ for path, fn in ROUTES.items():
 # the Guard caps the body, the login is checked first, and the bytes are sniffed in dealer.py.
 
 
-async def auth_user_file(authorization: str = Header(default=None)):
+def auth_user_file(authorization: str = Header(default=None)):
     return core.verify_token(authorization)
 
 
@@ -124,7 +125,7 @@ async def auth_user_file(authorization: str = Header(default=None)):
 async def image_upload(request: Request, user: dict = Depends(auth_user_file)):
     """The picture arrives as raw bytes (Content-Type: image/*), not as JSON or multipart."""
     body = await request.body()
-    return dealer.image_upload(core.get_store(), user, body)
+    return await run_in_threadpool(dealer.image_upload, core.get_store(), user, body)
 
 
 @app.get("/api/health")
