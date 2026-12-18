@@ -26,7 +26,8 @@ test("a restored page refreshes its data without restarting Firebase", () => {
   const core = read("core.js");
   assert.match(core, /Math\.max\(hiddenFor\(\), RESUME\.restoreTrustMs\)/);
   assert.match(core, /refetch: plan\.refetch \|\| !healthy/);
-  assert.doesNotMatch(core, /goOffline|goOnline|reconnectDatabase/);
+  const code = core.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /goOffline|goOnline|reconnectDatabase/);
 });
 
 test("one event burst shares a single resume run", () => {
