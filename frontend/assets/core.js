@@ -826,10 +826,18 @@ export async function api(path, body, options = {}) {
       throw new Error("The server took too long to answer. Please try again.");
     throw new Error("Can't reach the server. Check your internet and try again.");
   }
-  /* the timer stays armed while the body is read: a response that stalls half-way is as dead as
-     one that never started */
-  const data = await res.json().catch(() => ({}));
-  clearTimeout(abortTimer);
+  /* Keep the deadline active while reading the body too. A successful HTTP status with a
+     truncated or invalid JSON body is not a successful API response. */
+  let data;
+  try {
+    data = await res.json();
+  } catch (e) {
+    if (e && e.name === "AbortError")
+      throw new Error("The server took too long to answer. Please try again.");
+    throw new Error("The server returned an invalid response. Please try again.");
+  } finally {
+    clearTimeout(abortTimer);
+  }
   if (!res.ok) throw new Error(data.detail || "Something went wrong. Please try again.");
   return data;
 }
