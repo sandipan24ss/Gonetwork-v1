@@ -215,6 +215,29 @@ def test_verified_flags_answers_for_a_whole_feed_in_one_read():
     assert dealer.verified_flags(store, []) == {}
 
 
+def test_verified_flags_uses_the_verified_index_when_available():
+    class IndexedStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.query = None
+
+        def matching(self, path, child, value):
+            self.query = (path, child, value)
+            return {
+                "a": {"verified": True, "status": "approved"},
+                "b": {"verified": True, "status": "pending"},
+            }
+
+        def get(self, path):
+            if path == "dealers":
+                raise AssertionError("the complete dealer table must not be downloaded")
+            return super().get(path)
+
+    store = IndexedStore()
+    assert dealer.verified_flags(store, ["a", "b", "c"]) == {"a": True}
+    assert store.query == ("dealers", "verified", True)
+
+
 # --------------------------------------------------------------------------- images
 
 
@@ -721,6 +744,32 @@ def test_admin_reports_fetches_posts_only_for_the_bounded_result():
     assert len(result["reports"]) == 100
     assert result["reports"][0]["id"] == "r149"
     assert store.post_reads == 100
+
+
+def test_admin_applications_uses_status_index_for_filtered_views():
+    class IndexedStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.query = None
+
+        def matching(self, path, child, value):
+            self.query = (path, child, value)
+            return {
+                f"u{i:03}": {"status": value, "applied": i, "name": f"Dealer {i}"}
+                for i in range(120)
+            }
+
+        def get(self, path):
+            if path == "dealers":
+                raise AssertionError("filtered application views must use the status index")
+            return super().get(path)
+
+    store = IndexedStore()
+    result = dealer.admin_applications(store, ADMIN, {"status": "pending"})
+
+    assert store.query == ("dealers", "status", "pending")
+    assert len(result["applications"]) == 100
+    assert result["applications"][0]["uid"] == "u119"
 
 
 def test_admin_applications_reads_profiles_only_for_the_bounded_result():
