@@ -73,7 +73,7 @@
       }
     },
     "dealers": {
-      ".indexOn": ["status"],
+      ".indexOn": ["status", "verified", "applied"],
       "$uid": {
         ".read": "auth != null && (auth.uid == $uid || auth.token.admin === true)",
         ".write": false
