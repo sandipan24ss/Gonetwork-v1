@@ -99,6 +99,8 @@ ROUTES = {
     "/api/admin/close-report": dealer.admin_close_report,
     # one-off maintenance: fill the membership index from the existing memberships
     "/api/admin/rebuild-group-index": dealer.admin_rebuild_group_index,
+    # Resumable geospatial backfill; the admin wrapper enforces the Firebase admin claim.
+    "/api/admin/rebuild-nearby-index": logic.admin_rebuild_nearby_index,
 }
 # /api/admin/login is the one admin path that must NOT be behind the admin check: it is how a
 # user obtains the claim. It verifies ADMIN_EMAIL / ADMIN_PASSWORD itself (dealer.admin_login),
