@@ -2043,6 +2043,7 @@ def test_location_mutations_pause_during_index_backfill():
     (-88.5, 179.8, 50),
 ])
 def test_geohash_covering_prefixes_include_dense_high_latitude_samples(latitude, longitude, radius):
+    import math
     import nearby_geo
     prefixes = set(nearby_geo.covering_prefixes(latitude, longitude, radius))
     # Points on the radius boundary and around the dateline must not be skipped
