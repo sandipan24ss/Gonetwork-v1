@@ -681,11 +681,11 @@ def set_admin_claim(user_id, is_admin):
         else:
             claims.pop("admin", None)
         auth.set_custom_user_claims(account_id, claims or None)
+        forget_user(account_id)  # clear this instance even if the following revoke call fails
         if not is_admin:
             # Removing a custom claim does not rewrite already-issued ID tokens. Revoke refresh
             # tokens as well so check_revoked=True rejects a stale admin token on every instance.
             auth.revoke_refresh_tokens(account_id)
-        forget_user(account_id)  # drop this instance's cached verdicts too
     except ApiError:
         raise
     except Exception:
