@@ -26,7 +26,9 @@
     },
     "users": {
       ".write": false,
-      ".indexOn": ["updated"],
+      ".indexOn": [
+        "updated"
+      ],
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
         ".write": false
@@ -73,7 +75,11 @@
       }
     },
     "dealers": {
-      ".indexOn": ["status", "verified", "applied"],
+      ".indexOn": [
+        "status",
+        "verified",
+        "applied"
+      ],
       "$uid": {
         ".read": "auth != null && (auth.uid == $uid || auth.token.admin === true)",
         ".write": false
@@ -85,7 +91,10 @@
     },
     "moderationReports": {
       ".read": false,
-      ".indexOn": ["status", "postId"],
+      ".indexOn": [
+        "status",
+        "postId"
+      ],
       ".write": false
     },
     "moderationLog": {
@@ -105,6 +114,14 @@
       ".write": false
     },
     "nearbyLocations": {
+      ".read": false,
+      ".write": false
+    },
+    "nearbyGeo": {
+      ".read": false,
+      ".write": false
+    },
+    "nearbyGeoMeta": {
       ".read": false,
       ".write": false
     }
