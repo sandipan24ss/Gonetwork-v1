@@ -1,6 +1,6 @@
 """Geohash helpers for the opt-in nearby discovery index.
 
-The index stores one row at nearbyGeo/{geohash-prefix}/{uid}. Prefix precision 4
+The index stores one row at nearbyGeo/{geohash-prefix}/{uid}. Prefix precision 3
 keeps bucket fan-out modest; exact haversine filtering remains authoritative.
 """
 import math
@@ -60,7 +60,12 @@ def covering_prefixes(latitude, longitude, radius_km, precision=PRECISION):
                             abs(math.cos(math.radians(latitude)))))
     lon_delta = min(180.0, radius_km / (111.320 * cos_lat))
     lat_count = max(1, int(math.ceil((lat_max - lat_min) * 110.574 / LAT_STEP_KM)))
-    lon_step_deg = LAT_STEP_KM / (111.320 * cos_lat)
+    # At high latitudes, a geohash longitude cell becomes physically narrow.
+    # Sampling only every LAT_STEP_KM can skip entire cells near the poles, so
+    # cap the angular step at half the actual geohash cell width as well.
+    longitude_bits = (precision * 5 + 1) // 2
+    half_cell_degrees = 180.0 / (2 ** longitude_bits)
+    lon_step_deg = min(LAT_STEP_KM / (111.320 * cos_lat), half_cell_degrees)
     lon_count = max(1, int(math.ceil((2 * lon_delta) / lon_step_deg)))
     # Avoid pathological work near the poles; the caller can retry with a smaller radius.
     if (lat_count + 1) * (lon_count + 1) > 10000:
