@@ -19,8 +19,6 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getDatabase,
-  goOffline,
-  goOnline,
   onValue,
   ref,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
@@ -142,61 +140,17 @@ function noteConnectivity(connected) {
    transition. Do not use a separate get(): it can be served from cache and is not a socket
    health signal. */
 
-/* The subscription is held in a variable so it can be re-created: goOffline() cancels every
-   listen, including this one, so a manual Reconnect used to leave the page blind to the very
-   failure it was recovering from. */
+/* One SDK-owned connectivity listener for the lifetime of this page. Firebase automatically
+   reconnects its socket and replays active listeners; application code only observes the state. */
 let stopConnectivity = null;
 
 function watchConnectivity() {
-  if (stopConnectivity) {
-    try {
-      stopConnectivity();
-    } catch {
-      /* already gone */
-    }
-    stopConnectivity = null;
-  }
+  if (stopConnectivity) return;
   stopConnectivity = onValue(
     ref(db, ".info/connected"),
     (snap) => noteConnectivity(snap.val() === true),
     (e) => report("core: could not watch the database connection", e),
   );
-}
-
-/* goOnline() only starts reconnection; it does not mean the WebSocket is ready.
-   Wait for the live SDK signal before page-level refetches are allowed to run. */
-function waitForSocketConnected(timeoutMs = 8000) {
-  return new Promise((resolve) => {
-    let stop = null;
-    let timer = null;
-    let settled = false;
-    const finish = (connected) => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      if (stop) stop();
-      resolve(connected);
-    };
-    timer = setTimeout(() => finish(false), timeoutMs);
-    stop = onValue(
-      ref(db, ".info/connected"),
-      (snap) => {
-        if (snap.val() === true) {
-          noteConnectivity(true);
-          finish(true);
-        }
-      },
-      (e) => {
-        report("core: could not confirm the rebuilt database connection", e);
-        finish(false);
-      },
-    );
-    /* Some test doubles (and unusual SDK wrappers) may invoke the initial value synchronously. */
-    if (settled && stop) {
-      stop();
-      stop = null;
-    }
-  });
 }
 
 watchConnectivity();
@@ -212,368 +166,68 @@ export function onConnectionRestored(fn) {
 
 export const connectionState = () => CONNECTIVITY.state;
 
-/* session.js is a classic script and cannot import this, so the one page-level way to reset the
-   socket is published here. It is the same function the "Reconnect to the database" button runs. */
-try {
-  window.GNReconnect = reconnectNow;
-  window.GNCheckConnection = checkConnection;
-} catch {
-  /* a page without the global still works */
-}
+/* ---------- returning to a background tab ----------
+   Firebase owns the database socket and reconnects it automatically. These handlers only decide
+   whether page modules should refresh visible data after a meaningful absence. */
 
-/* Test hooks: the banner internals are not part of the public surface, but "clearStatus must not
-   erase offline.js's text" can only be proved by running them. Named so they are obviously not
-   for application code. */
-export const __sayStatusForTests = (text) => sayStatus(text);
-export const __clearStatusForTests = () => clearStatus();
-export const __offerReloadForTests = () => offerReload();
-export const __runResumeForTests = () => runResume();
-
-/* The resume helpers are also published for session.js (a classic script) and for the tests. */
-try {
-  window.GNResume = { hiddenFor, checkConnection, onTabResumed };
-} catch {
-  /* no window: the exports above still work */
-}
-
-/* A last resort the pages can offer to the user: drop the socket and let the SDK rebuild it.
-   The SDK replays every active listen on the new connection, so this is safe to call while a
-   page is open, and it does not sign anybody out. */
-export function reconnectDatabase() {
-  /* ONE rebuild at a time, and everybody waits for the same one. Before this, every failed probe
-     started its own goOffline/goOnline pair 250 ms apart, so two of them could interleave and leave
-     the socket in whichever state finished last. A caller that needs a working socket (the probe)
-     awaits this promise, so it can never probe a socket that is still offline. */
-  if (rebuild) return rebuild;
-  rebuild = (async () => {
-    try {
-      goOffline(db);
-      await new Promise((resolve) => setTimeout(resolve, REBUILD_DELAY_MS));
-      try {
-        goOnline(db);
-      } catch (e) {
-        report("core: could not resume the database connection", e);
-        return false;
-      }
-      /* goOffline cancelled every listen, this one included: put the watchdog back, or the next
-         silent drop would go unnoticed. listen() answers from the local cache first, so the page
-         is not left in "connecting" while the new socket handshakes. */
-      watchConnectivity();
-      if (CONNECTIVITY.everUp) noteConnectivity(false); // the new socket is not up yet
-      const connected = await waitForSocketConnected();
-      if (!connected) {
-        report("core: database socket did not reconnect before the deadline");
-        return false;
-      }
-      return true;
-    } catch (e) {
-      report("core: could not restart the database connection", e);
-      return false;
-    } finally {
-      rebuild = null; // the next caller starts a fresh one
-    }
-  })();
-  /* window.GNReconnect is called by session.js and by the "Reconnect" buttons, synchronously, and
-     those callers only care whether the attempt STARTED. They get a boolean; async callers get the
-     promise. */
-  return rebuild;
-}
-
-/* The button/session.js flavour: "did a rebuild start?", synchronously, for callers that only want
-   to fall back to a reload when it could not. It is the SAME single-flight sequence. */
-export function reconnectNow() {
-  try {
-    reconnectDatabase();
-    return true;
-  } catch (e) {
-    report("core: could not restart the database connection", e);
-    return false;
-  }
-}
-
-/* ---------- coming back from a background tab ----------
-   THE BUG THIS EXISTS FOR: a phone sleeps or Chrome freezes a background tab. The Realtime Database
-   WebSocket can stop delivering events while the SDK still temporarily reports its last state.
-   A normal Firebase get() is not a reliable health check here because the SDK may satisfy it from
-   its local cache when it cannot obtain a fresh server value.
-
-   On a meaningful resume, use an uncached HTTP REST read against the public posts node to prove the
-   database server answers. If it does not, explicitly rebuild the WebSocket and wait for the live
-   .info/connected signal before notifying page modules to refetch. This avoids both false-positive
-   cache probes and refetches racing the WebSocket handshake.
-
-   The shallow REST response contains keys only; posts is public-readable in the database rules.
-   No post content is downloaded by this health check.
-*/
-
-const PROBE_TIMEOUT_MS = 4000; // one round trip, then assume the socket is dead
-/* goOffline -> goOnline must not be the same tick: the SDK needs a moment to tear the socket down,
-   and doing both at once leaves the old connection in place on some browsers. */
-const REBUILD_DELAY_MS = 250;
-const RESUME_TIMEOUT_SWITCH_MS = 10000; // after this long, the banner offers a Reload
 let resumeHandlers = [];
-let hiddenAt = 0; // when the tab went hidden (0 = it was never hidden)
-let lastResumeAt = 0; // debounce only: the last time a resume was ACCEPTED
-let lastDoneAt = 0; // and the last time the last accepted one FINISHED
-let probing = null; // the in-flight probe (so two events share one round trip)
-let resuming = null; // the in-flight runResume (so two returns share one recovery)
-let rebuild = null; // the in-flight reconnectDatabase sequence
-let reloadTimer = null; // the Reload escape hatch, armed once per recovery
+let hiddenAt = 0;
+let lastResumeAt = 0;
+let lastDoneAt = 0;
+let resuming = null;
+let lastUnhealthy = false;
 
-/* WALL CLOCK, not performance.now(). A device that sleeps stops `performance.now()` (it measures
-   time the process was running), so a phone asleep for ten minutes could report a two-second
-   absence - and the probe, the refetch and the token refresh would all be skipped. `Date.now()`
-   keeps counting while the tab is frozen. It can move backwards (a clock correction), which
-   hiddenFor() clamps to zero. */
+/* Use wall-clock time because Date.now() continues advancing while a background tab is frozen.
+   Clamp clock corrections so a negative duration never causes a needless refresh. */
 function nowMs() {
   return Date.now();
 }
 
 /** How long the tab was hidden, in ms. 0 when it was not hidden. */
-export function hiddenFor() {
+function hiddenFor() {
   return hiddenAt ? Math.max(0, nowMs() - hiddenAt) : 0;
 }
 
-/** Mark the tab as asleep RIGHT NOW. Kept separate from the event handler so the frozen and
-    bfcache paths can use the same clock. */
+/** Record when the page becomes hidden so a later return can decide whether data is stale. */
 function markHidden() {
   hiddenAt = nowMs();
-  lastResumeAt = 0; // a fresh hide always earns a fresh probe
+  lastResumeAt = 0;
 }
 
-/** How long since the last accepted resume finished, or Infinity if none has. This is what tells
-    "we just recovered and it worked" apart from "we recovered and it did not". */
+/** Time since the last resume finished, used only to debounce duplicate browser events. */
 function sinceLastResume() {
   return lastDoneAt ? nowMs() - lastDoneAt : Infinity;
 }
 
-/* A REST read alone cannot prove the Realtime Database WebSocket is alive: HTTP may work
-   while the SDK's long-lived socket is stale. Firebase get() is also unsuitable because it may
-   fall back to local cache. Require BOTH an uncached server response and a fresh SDK socket
-   handshake: goOffline/goOnline deliberately resets the old socket, then .info/connected must
-   report true before this check succeeds. */
-export function checkConnection() {
-  if (probing) return probing;
-  probing = (async () => {
-    let serverResponded = false;
-    try {
-      const response = await withTimeout(
-        fetch(`${firebaseConfig.databaseURL}/posts.json?shallow=true`, {
-          method: "GET",
-          cache: "no-store",
-          headers: { Accept: "application/json" },
-        }),
-        PROBE_TIMEOUT_MS,
-        "probe timeout",
-      );
-      if (!response.ok) throw new Error(`database probe returned HTTP ${response.status}`);
-      serverResponded = true;
-    } catch (e) {
-      report("core: the database HTTP endpoint did not answer after a resume", e);
-    }
-    /* Always rebuild the socket, even when HTTP succeeds: HTTP success cannot prove that the
-       existing WebSocket is still usable after the browser froze this tab. */
-    const socketConnected = await reconnectDatabase();
-    if (!socketConnected) {
-      report("core: the database WebSocket did not reconnect after a resume");
-    }
-    return serverResponded && socketConnected;
-  })().finally(() => {
-    probing = null;
-  });
-  return probing;
-}
-
-/* Re-read the login token when the tab slept long enough for it to have expired. Never signs
-   anybody out and never changes the session: it only refreshes what is already there. */
-function refreshLoginToken() {
-  const current = auth.currentUser;
-  if (!current || typeof current.getIdToken !== "function") return;
-  try {
-    const asking = current.getIdToken(true);
-    if (asking && typeof asking.catch === "function")
-      asking.catch((e) => report("core: could not refresh the login token", e));
-  } catch (e) {
-    report("core: could not refresh the login token", e);
-  }
-}
-
-/* ---------- the "Reconnecting…" line ----------
-   Reuses the page's existing status banner (#netStatus, on every page), so no page needs new markup
-   and nothing blocks: it is a quiet line above the content. If the socket is still not answering
-   after the second attempt it offers a Reload instead of pretending to keep trying.
-
-   THE BANNER HAS TWO WRITERS and one of them is not us: offline.js (a classic script on every page)
-   puts "You are offline…" there and blanks it when the browser comes back online. So this flow
-   keeps a record of whether the text currently showing is its own (resumeOwnsBanner) and only ever
-   clears text it wrote. It never touches `hidden` either: the element is shown or hidden by its
-   content (`.net-banner:not(:empty)` in base.css) and by offline.js, so setting `hidden` here would
-   either hide someone else's notice or fight the stylesheet. */
-let retryTimer = null;
-let resumeOwnsBanner = false; // true only while the text in #netStatus was written below
-
-function netStatusSlot() {
-  try {
-    return document.getElementById("netStatus");
-  } catch {
-    return null;
-  }
-}
-
-function sayStatus(text) {
-  const slot = netStatusSlot();
-  if (!slot) return;
-  /* never write over an offline notice: "You are offline" is more useful than "Reconnecting…", and
-     offline.js owns the element until the browser comes back */
-  if (browserOffline() && text) return;
-  slot.textContent = text;
-  resumeOwnsBanner = Boolean(text);
-}
-
-function clearStatus() {
-  clearTimeout(retryTimer);
-  if (!resumeOwnsBanner) return; // offline.js (or nobody) put that text there: leave it alone
-  const slot = netStatusSlot();
-  resumeOwnsBanner = false;
-  if (!slot) return;
-  slot.textContent = "";
-  slot.classList.remove("net-banner-action");
-}
-
-/* The browser itself says there is no network. A probe would only prove that again, and the
-   offline notice is already on screen. */
-function browserOffline() {
-  try {
-    return typeof navigator !== "undefined" && navigator.onLine === false;
-  } catch {
-    return false;
-  }
-}
-
-function offerReload() {
-  const slot = netStatusSlot();
-  if (!slot) return;
-  if (browserOffline()) return; // offline.js's notice is the right one; a Reload would not help yet
-  slot.classList.add("net-banner-action");
-  slot.innerHTML =
-    'Still not connected. <button type="button" class="net-retry" data-gn-action="reload">Reload</button>';
-  resumeOwnsBanner = true;
-  /* textContent above replaced any previous children, so the listener is attached once, here */
-  const button = slot.querySelector("[data-gn-action='reload']");
-  if (button) button.addEventListener("click", () => location.reload());
-}
-
-/* Arm the "the user can always get out" escape hatch ONCE, when recovery starts, so it cannot be
-   cancelled by a later clearStatus()/sayStatus() in the same run. It used to be armed only before
-   the second probe; that probe can return in a few hundred milliseconds and its
-   sayStatus("Still not connected.") then replaced the button almost immediately, leaving text that
-   looks like a status line but is not a way out. */
-function armReloadEscape() {
-  if (reloadTimer) return;
-  reloadTimer = setTimeout(() => {
-    reloadTimer = null;
-    offerReload();
-  }, RESUME_TIMEOUT_SWITCH_MS);
-  /* nothing else may clear it: it is armed for the whole recovery, and clearStatus() below only
-     stops it when the recovery succeeded */
-}
-
-function stopReloadEscape() {
-  clearTimeout(reloadTimer);
-  reloadTimer = null;
-}
-
-/* One recovery attempt, with the banner telling the truth while it runs. Two probes at most: the
-   first one may fail, the rebuild it triggers is awaited, and the second one then runs on the NEW
-   socket. Deterministic order, one rebuild, no overlap. */
-async function probeWithStatus() {
-  armReloadEscape();
-  sayStatus("Reconnecting…");
-  const healthy = await checkConnection();
-  if (healthy) {
-    clearStatus();
-    stopReloadEscape();
-    return true;
-  }
-  /* one more go: the rebuild has finished (checkConnection awaited it), so this probe runs against
-     a socket that has already been told goOnline */
-  sayStatus("Reconnecting…");
-  const second = await checkConnection();
-  if (second) {
-    clearStatus();
-    stopReloadEscape();
-    return true;
-  }
-  /* the escape hatch is already armed; say what is true without removing it */
-  if (!reloadTimer) offerReload();
-  else sayStatus("Still not connected.");
-  return false;
-}
-
-/* Run everything that has to happen after a resume. ONE at a time: if a recovery is already in
-   flight, the caller gets that same promise instead of starting a second one. Two overlapping runs
-   used to cancel each other's banner and push two refetches into the pages. */
+/* Run page resume handlers once per lifecycle event burst. */
 function runResume(restore) {
   if (resuming) return resuming;
-  resuming = (async () => {
-    try {
-      return await doResume(restore === true);
-    } finally {
-      resuming = null;
-      lastDoneAt = nowMs();
-    }
-  })();
+  resuming = Promise.resolve(doResume(restore === true)).finally(() => {
+    resuming = null;
+    lastDoneAt = nowMs();
+  });
   return resuming;
 }
 
-/* The last outcome a recovery reported.
-   `lastUnhealthy` lets the next return through the debounce window (see maybeResume).
-   `socketSuspect` says "the last probe failed, so the socket is still unproven" - which is NOT the
-   same as CONNECTIVITY.state === "down": a page that has never had a successful connection sits in
-   "connecting" for ever (noteConnectivity deliberately never reports the first answer as an
-   outage), and that page must still probe on every return. */
-let lastUnhealthy = false;
-let socketSuspect = false;
+/* If the browser was offline on the last return, allow the next online/return event through
+   the debounce window so page data can be refreshed as soon as connectivity returns. */
 
-async function doResume(restore) {
-  /* A restore from the back/forward cache is proof the page was not running, whatever the clock
-     says: the browser froze it without necessarily telling us. `hiddenAt` is 0 in that case, so the
-     old code computed hiddenMs = 0 and decided "nothing had time to die" - no probe, no refetch,
-     stale page. */
-  const wasDown = connectionState() === "down" || socketSuspect;
+function browserOffline() {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+function doResume(restore) {
+  /* A back/forward-cache restore or long-hidden tab may need fresh page data. The database
+     connection itself is left to Firebase; this lifecycle hook only tells page modules when
+     to refresh their own visible data. */
   const hiddenMs = restore
     ? Math.max(hiddenFor(), RESUME.restoreTrustMs)
     : hiddenFor();
-  const plan = resumePlan({ hiddenMs, healthy: !wasDown });
-  if (restore) plan.probe = true; // unknown absence always earns a round trip
+  const healthy = !browserOffline() && connectionState() === "up";
+  const plan = resumePlan({ hiddenMs, healthy });
   hiddenAt = 0;
-  if (plan.refresh) refreshLoginToken();
 
-  /* A three-second tab switch is not worth a round trip, and it must not flash "Reconnecting…".
-     Probe only when the absence was long enough to matter (plan.probe) or when the socket was
-     already known to be down. Otherwise assume healthy: nothing had time to die.
-     And not at all when the BROWSER says it is offline: the probe would only prove that again, the
-     offline notice is already up, and probing would put our text over it. */
-  let healthy = true;
-  if (browserOffline()) {
-    healthy = false; // the pages are told the truth without touching the banner
-    report("core: resumed while the browser is offline", new Error("offline"));
-  } else if (plan.probe || wasDown) {
-    healthy = await probeWithStatus();
-    if (!healthy) {
-      /* the socket is down and being rebuilt: the pages are told anyway, minus the refetch advice,
-         which is set below - a page that can show something useful does it instead of sitting
-         there */
-      report("core: the database is still not answering after a resume", new Error("resume probe"));
-    }
-  } else {
-    clearStatus();
-  }
-
-  /* A probe that says the socket is dead always means "re-ask": whatever is on screen was read
-     through a socket that was not answering, so it cannot be trusted whatever the clock said. */
   lastUnhealthy = !healthy;
-  socketSuspect = !healthy; // a failed recovery leaves the socket unproven: probe next time too
   const applied = { ...plan, healthy, refetch: plan.refetch || !healthy };
   for (const fn of resumeHandlers.slice()) {
     try {
@@ -585,8 +239,7 @@ async function doResume(restore) {
   return applied;
 }
 
-/* The single entry point. Debounced to once per RESUME.debounceMs, because returning to a tab
-   fires `visibilitychange` AND often `pageshow`/`online` together. `fn(plan)` runs after the probe. */
+/* The single entry point. Debounce visibility/pageshow/online events from one return. */
 export function onTabResumed(fn) {
   if (typeof fn === "function") resumeHandlers.push(fn);
   return () => {
@@ -595,21 +248,10 @@ export function onTabResumed(fn) {
   };
 }
 
-/* Explicit recovery for a navigation that stays stuck while the page remains visible.
-   This uses the same forced resume path as a browser Back/forward-cache restore. */
-try {
-  window.GNRecoverNow = () => runResume(true);
-} catch {
-  /* optional on non-browser runtimes */
-}
-
-/* Every lifecycle event funnels through here. Three rules, in order:
-   1. a recovery already in flight owns the tab: share it, never start a second one;
-   2. returning to a tab fires several events at once (visibilitychange + resume + focus + pageshow,
-      and often online): debounce them into ONE recovery;
-   3. after a recovery that said "unhealthy", the very next return is allowed through even if it is
-      inside the debounce window - that is the "I came back, it was still broken, I came back again"
-      case, and swallowing it is what left a page dead until a reload. */
+/* Every lifecycle event funnels through here:
+   - share an in-flight resume rather than duplicate work;
+   - debounce the event burst browsers fire for one return;
+   - let a new online event through immediately after an offline return. */
 function maybeResume(why) {
   if (resuming) {
     report("core: resume event during a running recovery, shared it (" + why + ")");
@@ -826,10 +468,18 @@ export async function api(path, body, options = {}) {
       throw new Error("The server took too long to answer. Please try again.");
     throw new Error("Can't reach the server. Check your internet and try again.");
   }
-  /* the timer stays armed while the body is read: a response that stalls half-way is as dead as
-     one that never started */
-  const data = await res.json().catch(() => ({}));
-  clearTimeout(abortTimer);
+  /* Keep the deadline active while reading the body too. A successful HTTP status with a
+     truncated or invalid JSON body is not a successful API response. */
+  let data;
+  try {
+    data = await res.json();
+  } catch (e) {
+    if (e && e.name === "AbortError")
+      throw new Error("The server took too long to answer. Please try again.");
+    throw new Error("The server returned an invalid response. Please try again.");
+  } finally {
+    clearTimeout(abortTimer);
+  }
   if (!res.ok) throw new Error(data.detail || "Something went wrong. Please try again.");
   return data;
 }

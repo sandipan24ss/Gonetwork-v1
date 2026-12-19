@@ -20,7 +20,6 @@ import {
   report,
   watchAuth,
   connectionState,
-  reconnectNow,
   onConnectionRestored,
   onTabResumed,
 } from "./core.js";
@@ -470,7 +469,7 @@ function renderFeed() {
             ? "The database did not answer. Check your internet connection and try again."
             : "Something went wrong while loading posts."
       }</p>
-      <button type="button" class="btn btn-main" data-action="reconnectData">Reconnect</button>
+      <button type="button" class="btn btn-main" data-action="retryFeed">Try again</button>
       <button type="button" class="btn" data-action="reloadPage">Reload</button></div>`;
     return;
   }
@@ -1185,16 +1184,13 @@ addEventListener("keydown", (event) => {
 bindActions({
   loadMore,
   reloadPage: () => location.reload(),
-  reconnectData: () => {
+  retryFeed: () => {
     postsLoaded = false;
     postsTimedOut = false;
     postsHung = false;
     postsLoading = true;
     postsError = "";
-    renderFeed();
-    if (!reconnectNow()) location.reload();
-    /* the SDK replays the listen after it resumes; if it does not, ask again shortly */
-    setTimeout(() => retryFeedIfHung(0), 1500);
+    startNewestListener();
   },
   showPage,
   setCategory,

@@ -30,7 +30,7 @@ MAX_BODY = 16 * 1024  # bytes; no request from our pages is ever bigger
 # The single exception: product pictures are proxied through this API, so that one path takes
 # image bytes. Everything else stays JSON-only and 16 KB.
 UPLOAD_PATH = "/api/images/upload"
-UPLOAD_MAX = 6 * 1024 * 1024  # bytes, enforced both on content-length and while reading
+UPLOAD_MAX = 4 * 1024 * 1024  # bytes; leaves headroom under Vercel's default 4.5 MB function cap
 IP_LIMIT = (240, 60)  # per IP, per minute (best effort: memory is per serverless instance)
 
 # Same list as the category dropdown on post.html
@@ -68,6 +68,7 @@ LIMITS = {
     "apply": [(3, 3600), (6, 86400)],  # dealer applications
     "upload": [(30, 3600), (120, 86400)],  # product pictures sent through this API
     "nearby": [(20, 60), (300, 86400)],  # location and nearby searches
+    "admin-login": [(5, 900), (20, 86400)],  # password guesses, per authenticated Firebase account
 }
 
 # --------------------------------------------------------------------------- errors
@@ -280,7 +281,11 @@ def validate_profile(data):
 
 
 def whole(value, label, lo, hi):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value):
+    # Check floats before int(value): NaN and infinity raise ValueError/OverflowError there,
+    # which would turn a malformed request into a server error instead of a clean 400.
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValidationError(f"{label} must be a whole number.")
+    if isinstance(value, float) and (not math.isfinite(value) or not value.is_integer()):
         raise ValidationError(f"{label} must be a whole number.")
     if not lo <= value <= hi:
         raise ValidationError(f"{label} must be between {lo} and {hi}.")
@@ -400,10 +405,11 @@ def _bump_once(store, path, bump, user_id, name):
 #     the check re-runs at least once per TOKEN_TTL seconds (0 disables the cache entirely),
 #   * an entry is stored against the token's SHA-256, never the token, and is dropped the moment
 #     the token expires, so no credential is kept around longer than its own lifetime,
-#   * logout, revocation, disabling or an admin change can clear it explicitly (forget_token /
-#     forget_user), so the next look at that account goes back to Google,
+#   * this cache is opt-in: serverless instances cannot invalidate one another's local memory,
+#     so a non-zero TTL necessarily creates a revocation/disable delay on other instances,
 #   * failures are never cached: a bad token is re-checked every time it is presented.
-TOKEN_TTL = max(0, int(os.environ.get("TOKEN_CACHE_SECONDS", "60")))
+# Security default is no cache. Operators may opt into a short revocation window explicitly.
+TOKEN_TTL = max(0, int(os.environ.get("TOKEN_CACHE_SECONDS", "0")))
 _TOKEN_CACHE = {}
 _TOKEN_CACHE_MAX = 2000
 _TOKEN_PRUNE_EVERY = 256  # entries examined per prune pass, so the sweep stays cheap
@@ -550,11 +556,32 @@ class FirebaseStore:
         return len(node) if isinstance(node, dict) else 0
 
     def recent(self, path, count):
+        return self.recent_by(path, "created", count)
+
+    def recent_by(self, path, child, count):
         from firebase_admin import db
 
+        safe_path(path)
+        if not isinstance(child, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", child):
+            raise ValidationError("Invalid query.")
+        count = whole(count, "Limit", 1, 1000)
         return (
             self._run(
-                lambda: db.reference(safe_path(path)).order_by_child("created").limit_to_last(count).get()
+                lambda: db.reference(path).order_by_child(child).limit_to_last(count).get()
+            )
+            or {}
+        )
+
+    def matching(self, path, child, value):
+        """Fetch only rows whose indexed child exactly matches a value."""
+        from firebase_admin import db
+
+        safe_path(path)
+        if not isinstance(child, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", child):
+            raise ValidationError("Invalid query.")
+        return (
+            self._run(
+                lambda: db.reference(path).order_by_child(child).equal_to(value).get()
             )
             or {}
         )
@@ -644,8 +671,21 @@ def set_admin_claim(user_id, is_admin):
     from firebase_admin import auth
 
     try:
-        auth.set_custom_user_claims(uid(user_id), {"admin": True} if is_admin else None)
-        forget_user(user_id)  # a promotion or demotion takes effect on the very next request
+        account_id = uid(user_id)
+        # Firebase replaces the entire custom-claims object. Preserve claims owned by other
+        # trusted backend features instead of silently deleting them on admin login/logout.
+        record = auth.get_user(account_id)
+        claims = dict(record.custom_claims or {})
+        if is_admin:
+            claims["admin"] = True
+        else:
+            claims.pop("admin", None)
+        auth.set_custom_user_claims(account_id, claims or None)
+        forget_user(account_id)  # clear this instance even if the following revoke call fails
+        if not is_admin:
+            # Removing a custom claim does not rewrite already-issued ID tokens. Revoke refresh
+            # tokens as well so check_revoked=True rejects a stale admin token on every instance.
+            auth.revoke_refresh_tokens(account_id)
     except ApiError:
         raise
     except Exception:
@@ -659,9 +699,11 @@ def disable_account(user_id):
     from firebase_admin import auth
 
     try:
-        auth.update_user(uid(user_id), disabled=True)
-        auth.revoke_refresh_tokens(uid(user_id))
-        forget_user(user_id)  # the disabled account stops working immediately, not in 60 s
+        account_id = uid(user_id)
+        auth.update_user(account_id, disabled=True)
+        # Drop cached positive verdicts immediately, even if revocation has a transient failure.
+        forget_user(account_id)
+        auth.revoke_refresh_tokens(account_id)
     except auth.UserNotFoundError:
         return False
     except ApiError:
@@ -715,11 +757,17 @@ class Guard:
 
     def _ip_throttled(self, scope):
         headers = dict(scope.get("headers") or [])
-        raw = headers.get(b"x-real-ip") or headers.get(b"x-forwarded-for", b"").split(b",")[0]
-        ip = raw.strip().decode("latin-1")[:64] or (scope.get("client") or ("?",))[0]
+        # x-forwarded-for is client-controlled unless a trusted proxy normalises it. Prefer the
+        # platform-provided x-real-ip; otherwise fall back to the ASGI peer address.
+        raw = headers.get(b"x-real-ip")
+        ip = raw.strip().decode("latin-1")[:64] if raw else (scope.get("client") or ("?",))[0]
         now, (limit, window) = time.time(), IP_LIMIT
-        if len(self._ips) > 5000:
+        if ip not in self._ips and len(self._ips) >= 5000:
+            # Prune expired entries first, then evict the oldest insertion if a burst of unique
+            # addresses is still active. Never let an IP spray grow this per-instance map forever.
             self._ips = {k: v for k, v in self._ips.items() if now - v[0] < window}
+            while len(self._ips) >= 5000:
+                self._ips.pop(next(iter(self._ips)))
         start, count = self._ips.get(ip, (now, 0))
         if now - start >= window:
             start, count = now, 0

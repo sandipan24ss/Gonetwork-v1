@@ -14,6 +14,7 @@ const MAX_SIDE = 1600; // longest edge after shrinking; plenty for a feed tile a
 const JPEG_QUALITY = 0.82;
 const SHRINK_ABOVE_BYTES = 300 * 1024; // already small: not worth re-encoding
 const PARALLEL_UPLOADS = 3;
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 let rulesPromise = null;
 
@@ -88,8 +89,8 @@ export async function uploadImage(file, onProgress) {
   /* the rules and the shrinking run side by side, so neither waits for the other */
   const [limits, body] = await Promise.all([uploadRules(), shrinkImage(file)]);
   if (limits.configured === false) throw new Error("Image uploads are not available right now.");
-  if (body.size > Math.min(limits.max_bytes || MAX_IMAGE_BYTES, MAX_IMAGE_BYTES))
-    throw new Error("That picture is too large. The limit is 5 MB.");
+  if (body.size > Math.min(limits.max_bytes || MAX_UPLOAD_BYTES, MAX_UPLOAD_BYTES))
+    throw new Error("That picture is too large. The limit is 4 MB.");
 
   /* One request, raw bytes, same origin as every other API call. */
   const data = await api("/images/upload", null, { rawBody: body, onProgress });

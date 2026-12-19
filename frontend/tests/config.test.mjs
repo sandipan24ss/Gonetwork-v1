@@ -55,6 +55,18 @@ test("the login state has its own deadline and a visible failure state", () => {
   assert.match(core, /export function watchAuth/, "pages subscribe through one entry point");
 });
 
+
+test("an unreadable API response cannot be mistaken for a successful empty response", () => {
+  const core = readFileSync(join(root, "assets", "core.js"), "utf8");
+  assert.match(core, /data = await res\.json\(\)/, "the response body must be parsed explicitly");
+  assert.doesNotMatch(
+    core,
+    /res\.json\(\)\.catch\(\(\) => \(\{\}\)\)/,
+    "parse failures must not become an empty success object",
+  );
+  assert.match(core, /finally\s*\{\s*clearTimeout\(abortTimer\)/, "the deadline is always cleared");
+});
+
 test("no page still calls the raw auth listener without a deadline", () => {
   for (const file of [
     "home.js",
@@ -163,8 +175,16 @@ test("nothing registers a service worker, and sw.js does not ship", () => {
   const offline = readFileSync(join(root, "assets", "offline.js"), "utf8");
   assert.doesNotMatch(offline, /serviceWorker\.register\(/, "must not register a worker");
   assert.match(offline, /getRegistrations\(\)/, "must unregister an old worker");
-  assert.match(offline, /gn:hard-reload/, "there must still be a way to clear saved files");
+  assert.doesNotMatch(offline, /gn:hard-reload/, "the app must not trigger destructive cache clearing");
   assert.ok(!existsSync(join(root, "sw.js")), "sw.js must not ship");
+});
+
+
+test("navigation uses normal browser links without a delayed recovery overlay", () => {
+  const session = readFileSync(join(root, "assets", "session.js"), "utf8");
+  const core = readFileSync(join(root, "assets", "core.js"), "utf8");
+  assert.doesNotMatch(session, /armNavigationFallback|Page not opening\?|GNRecoverNow/);
+  assert.doesNotMatch(core, /GNRecoverNow/);
 });
 
 /* ---------- the feed is live data, with a 5-second fallback for a logged-in user only ---------- */
@@ -289,11 +309,11 @@ test("the login is never stored in IndexedDB, which can hang and freeze the page
   assert.match(core, /AbortController/, "backend calls need a deadline");
 });
 
-test("clearing saved files never wipes the keys Firebase needs", () => {
+test("normal page startup never clears browser storage", () => {
   const offline = readFileSync(join(root, "assets", "offline.js"), "utf8");
-  const code = offline.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-  assert.doesNotMatch(code, /localStorage\.clear\(\)/, "must not wipe all of localStorage");
-  assert.match(offline, /startsWith\("gn:"\)/, "may only remove this app's own gn: keys");
+  const session = readFileSync(join(root, "assets", "session.js"), "utf8");
+  const code = [offline, session].join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /localStorage\.(?:clear|removeItem)\(/, "startup must not delete saved data");
 });
 
 test("leaving the admin page locks the dashboard, it does not sign the user out", () => {
@@ -503,19 +523,19 @@ test("a failed read offers a way to try again rather than only a reload", () => 
   const gb = readFileSync(join(root, "assets", "group-buys.js"), "utf8");
   const msgs = readFileSync(join(root, "assets", "messages.js"), "utf8");
   const home = readFileSync(join(root, "assets", "home.js"), "utf8");
-  assert.match(gb, /retryList|reconnectData/, "group buys must offer a retry");
-  assert.match(msgs, /retryInbox|reconnectData/, "messages must offer a retry");
-  assert.match(home, /data-action="reconnectData"/, "the feed must offer a reconnect");
+  assert.match(gb, /retryList/, "group buys must offer a normal retry");
+  assert.match(msgs, /retryInbox/, "messages must offer a normal retry");
+  assert.match(home, /data-action="retryFeed"/, "the feed must offer a normal retry");
 });
 
 /* ---------- a dropped database socket must be noticed ---------- */
 
-test("the page watches the database connection, not just the network", () => {
+test("Firebase owns socket recovery and pages observe its connection state", () => {
   const core = readFileSync(join(root, "assets", "core.js"), "utf8");
-  assert.match(core, /\.info\/connected/, "core.js must listen to .info/connected");
-  assert.match(core, /goOffline\(db\)/, "a dead socket must be restartable without a reload");
-  assert.match(core, /goOnline\(db\)/, "and resumable afterwards");
-  assert.match(core, /onConnectionRestored/, "pages must be able to react when it returns");
+  assert.match(core, /\.info\/connected/, "core.js observes the SDK connection signal");
+  assert.match(core, /onConnectionRestored/, "pages react when Firebase reconnects");
+  const code = core.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /goOffline|goOnline|reconnectDatabase/, "the app must not rebuild the socket itself");
 });
 
 test("a page is told when the data layer is down, and told when it is back", () => {
@@ -627,18 +647,13 @@ test("nothing promises a post count the database cannot know", () => {
   );
 });
 
-test("the connection watchdog survives a reconnect", () => {
+test("the connection listener is installed once for the page lifetime", () => {
   const core = readFileSync(join(root, "assets", "core.js"), "utf8");
-  assert.match(
-    core,
-    /function watchConnectivity\(\)/,
-    "the .info/connected listener must be re-creatable",
-  );
-  assert.match(
-    core,
-    /goOnline\(db\);[\s\S]{0,400}watchConnectivity\(\);/,
-    "goOffline cancels every listen: put the watchdog back after goOnline",
-  );
+  assert.match(core, /function watchConnectivity\(\)/);
+  assert.match(core, /if \(stopConnectivity\) return/);
+  assert.match(core, /watchConnectivity\(\);/);
+  const code = core.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(code, /goOffline|goOnline/);
 });
 
 test("the load-more guard lives in exactly one place", () => {

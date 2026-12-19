@@ -83,6 +83,17 @@ def test_inr_format():
     assert core.format_inr(55000) == "₹55,000" and core.format_inr(1234567) == "₹12,34,567" and core.format_inr(7) == "₹7"
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), 1.5, True, "2"])
+def test_whole_rejects_non_finite_and_non_integer_values(bad):
+    with pytest.raises(ValidationError):
+        core.whole(bad, "Limit", 1, 100)
+
+
+@pytest.mark.parametrize("good,expected", [(1, 1), (10.0, 10), (100, 100)])
+def test_whole_accepts_in_range_integers(good, expected):
+    assert core.whole(good, "Limit", 1, 100) == expected
+
+
 def test_text_cleaning():
     assert core.text("a‮b​c\x00d", "X") == "abcd"          # bidi override, zero-width, NUL
     assert core.text("  hi   there ", "X") == "hi there"
@@ -184,6 +195,41 @@ def test_delete_ownership(store):
         logic.delete_post(store, ME, {"id": pid})
 
 
+def test_delete_post_keeps_the_post_if_report_lookup_fails():
+    class FailingStore(MemoryStore):
+        def matching(self, path, child, value):
+            raise RuntimeError("report index temporarily unavailable")
+
+    store = FailingStore()
+    post_id = logic.create_post(store, ME, GOOD_POST)["id"]
+    with pytest.raises(RuntimeError):
+        logic.delete_post(store, ME, {"id": post_id})
+    assert store.get(f"posts/{post_id}") is not None
+
+
+def test_delete_post_closes_reports_with_an_indexed_lookup():
+    class IndexedStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.lookup = None
+
+        def matching(self, path, child, value):
+            self.lookup = (path, child, value)
+            return {"report-1": {"postId": value, "status": "open"}}
+
+        def get(self, path):
+            if path == "moderationReports":
+                raise AssertionError("deleting one post must not read every report")
+            return super().get(path)
+
+    store = IndexedStore()
+    post_id = logic.create_post(store, ME, GOOD_POST)["id"]
+    # Seed the post after creating it; the indexed query supplies the associated report.
+    logic.delete_post(store, ME, {"id": post_id})
+    assert store.lookup == ("moderationReports", "postId", post_id)
+    assert store.get("moderationReports/report-1/status") == "closed"
+
+
 @pytest.mark.parametrize("bad", [None, "../users", "a/b", 5, {}, ""])
 def test_delete_bad_id(store, bad):
     with pytest.raises(ValidationError):
@@ -198,6 +244,32 @@ def test_interest_toggle(store):
         logic.toggle_interest(store, ME, {"id": pid})
     with pytest.raises(NotFound):
         logic.toggle_interest(store, OTHER, {"id": "nope"})
+
+
+def test_interest_count_uses_shallow_count_instead_of_reading_all_members():
+    class CountingStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.counted = []
+            self.interest_reads = 0
+
+        def count(self, path):
+            self.counted.append(path)
+            return 1
+
+        def get(self, path):
+            if path.endswith("/interests"):
+                self.interest_reads += 1
+                raise AssertionError("interest rows must not be downloaded to count them")
+            return super().get(path)
+
+    store = CountingStore()
+    post_id = logic.create_post(store, ME, GOOD_POST)["id"]
+    result = logic.toggle_interest(store, OTHER, {"id": post_id})
+
+    assert result == {"interested": True, "count": 1}
+    assert store.counted == [f"posts/{post_id}/interests"]
+    assert store.interest_reads == 0
 
 
 # ---------------- profile
@@ -384,6 +456,27 @@ def test_guard_ip_throttle(monkeypatch):
     g = core.Guard(inner_app)
     codes = [call(body=b"{}", guard=g)[0] for _ in range(5)]
     assert codes == [200, 200, 200, 429, 429]
+
+
+def test_guard_ip_throttle_memory_stays_bounded():
+    guard = core.Guard(inner_app)
+    for i in range(5100):
+        scope = {"type": "http", "headers": [], "client": (f"client-{i}", 1)}
+        guard._ip_throttled(scope)
+    assert len(guard._ips) == 5000
+
+
+def test_guard_ip_throttle_ignores_untrusted_forwarded_for(monkeypatch):
+    monkeypatch.setattr(core, "IP_LIMIT", (3, 60))
+    guard = core.Guard(inner_app)
+    codes = []
+    for i in range(5):
+        headers = [
+            (b"content-type", b"application/json"),
+            (b"x-forwarded-for", f"203.0.113.{i}".encode()),
+        ]
+        codes.append(call(headers=headers, body=b"{}", guard=guard)[0])
+    assert codes == [200, 200, 200, 429, 429], "changing X-Forwarded-For must not evade the peer limit"
 
 
 def test_guard_page_headers_not_api_csp():

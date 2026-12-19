@@ -11,6 +11,7 @@ Every function takes (store, user, data): the database door, the checked login
 rate limit -> validate -> check ownership -> write.
 """
 import difflib
+import math
 import re
 import statistics
 from collections import Counter
@@ -131,30 +132,34 @@ def delete_post(store, user, data):
     post = _get_post(store, post_id)
     if post.get("uid") != user["uid"]:
         raise Forbidden("You can only delete your own posts.")
-    store.delete(f"posts/{post_id}")
-    _close_reports_for(store, post_id)
+    # Build the entire multi-location change before writing anything. Realtime Database applies
+    # update() atomically, so a report-query failure cannot leave the post deleted but reports open.
+    updates = {f"posts/{post_id}": None}
+    updates.update(_close_reports_for(store, post_id))
+    store.update(updates)
     return {"ok": True}
 
 
 def _close_reports_for(store, post_id):
     """Close the open moderation reports aimed at a post that no longer exists.
 
-    Reports are keyed `{postId}_{uid}` (logic.report_post), so they are found by reading the
-    moderationReports keys and matching the post id - never by downloading every report row.
+    Reports are keyed `{postId}_{uid}` (logic.report_post). Use the indexed postId query when the
+    store supports it; the in-memory test store keeps a simple full-tree fallback.
     Closed, not deleted: the moderation history stays truthful about what was reported.
     """
-    rows = store.get("moderationReports")
+    matching = getattr(store, "matching", None)
+    if callable(matching):
+        rows = matching("moderationReports", "postId", post_id)
+    else:
+        rows = store.get("moderationReports")
     if not isinstance(rows, dict):
-        return 0
-    prefix = f"{post_id}_"
+        return {}
     closed = {
         f"moderationReports/{key}/status": "closed"
         for key, row in rows.items()
-        if key.startswith(prefix) and isinstance(row, dict) and row.get("status") == "open"
+        if isinstance(row, dict) and row.get("status") == "open"
     }
-    if closed:
-        store.update(closed)
-    return len(closed)
+    return closed
 
 
 def toggle_interest(store, user, data):
@@ -174,8 +179,13 @@ def toggle_interest(store, user, data):
 
     store.transaction(path, flip)
     interested = seen["interested"]
-    interests = store.get(f"posts/{post_id}/interests")
-    return {"interested": interested, "count": len(interests) if isinstance(interests, dict) else 0}
+    count = getattr(store, "count", None)
+    if callable(count):
+        total = count(f"posts/{post_id}/interests")
+    else:
+        interests = store.get(f"posts/{post_id}/interests")
+        total = len(interests) if isinstance(interests, dict) else 0
+    return {"interested": interested, "count": total}
 
 
 def save_profile(store, user, data, on_name_change=core.set_display_name):
@@ -285,7 +295,15 @@ def _words(value):
 
 
 def _num(value):
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else None
+    # Database rows can outlive validation changes or be written by older clients.
+    # Reject non-finite floats so NaN/Infinity cannot poison match scores or price summaries.
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if 0 < value <= 100_000_000 else None
+    if isinstance(value, float) and math.isfinite(value) and 0 < value <= 100_000_000:
+        return value
+    return None
 
 
 def name_similarity(a, b):

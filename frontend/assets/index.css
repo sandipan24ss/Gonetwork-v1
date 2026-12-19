@@ -946,7 +946,7 @@ footer {
 
 /* Mobile auth sheet: replace the oversized pill corner with a conventional dialog edge. */
 .sheet {
-  border-radius: 24px 24px 0 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
 }
 @media (max-width: 520px) {
   .sheet {
@@ -959,7 +959,7 @@ footer {
     min-height: 360px;
     max-height: 90vh;
     max-height: 90dvh;
-    border-radius: 24px 24px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   }
   .sheet-bar {
     height: 42px;
@@ -981,7 +981,7 @@ footer {
     min-width: 0;
     max-width: 100%;
     min-height: 46px;
-    font-size: 16px;
+    font-size: var(--text-input);
   }
   .go {
     min-height: 48px;

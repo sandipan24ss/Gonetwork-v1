@@ -5,7 +5,7 @@
      2. ADMIN_EMAIL + ADMIN_PASSWORD, which is what makes the backend set the `admin` custom claim.
    This page can never grant itself admin rights. It only shows what the API agrees to return, and
    every action is a POST that re-checks the claim on the server. Nothing secret is stored here. */
-import { signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { auth, api, authError, report, watchAuth, onTabResumed } from "./core.js";
 import {
   esc,
@@ -120,18 +120,19 @@ el.adminForm?.addEventListener("submit", async (event) => {
   el.adminBtn.textContent = "Unlock dashboard";
 });
 
-$("lock")?.addEventListener("click", async () => {
+async function logout() {
   try {
     await api("/admin/logout", {});
-    if (auth.currentUser) await auth.currentUser.getIdToken(true);
+    if (auth.currentUser) await signOut(auth);
+    toast("Admin access revoked. You are signed out.");
   } catch (e) {
-    report("admin: could not remove the claim", e);
+    report("admin: could not complete secure logout", e);
+    toast("Could not confirm admin logout. Please try again.");
   }
   el.dashboard.style.display = "none";
-  el.adminForm.style.display = "block";
-  $("adminEmail").focus();
-  toast("Dashboard locked on this account.");
-});
+  el.adminForm.style.display = "none";
+}
+$("lock")?.addEventListener("click", logout);
 
 $("refresh")?.addEventListener("click", () => loadAll());
 el.statusFilter?.addEventListener("change", () => loadApplications());

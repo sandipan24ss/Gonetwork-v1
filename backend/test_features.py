@@ -201,18 +201,45 @@ def test_rejected_dealer_gets_the_rejection_in_their_words():
     assert "not approved" in dealer.publish_blocker(store, "meUid123")
 
 
-def test_verified_flags_answers_for_a_whole_feed_in_one_read():
-    store = MemoryStore(
-        {
-            "dealers": {
-                "a": {"status": "approved", "verified": True},
-                "b": {"status": "pending", "verified": False},
-                "c": {"status": "approved", "verified": False},
-            }
-        }
-    )
-    assert dealer.verified_flags(store, ["a", "b", "c", "d"]) == {"a": True}
+def test_verified_flags_reads_only_the_requested_dealer_records():
+    class CountingStore(MemoryStore):
+        def __init__(self):
+            super().__init__({
+                "dealers": {
+                    "a": {"status": "approved", "verified": True},
+                    "b": {"status": "pending", "verified": False},
+                    "c": {"status": "approved", "verified": False},
+                }
+            })
+            self.dealer_reads = []
+
+        def get(self, path):
+            if path.startswith("dealers/"):
+                self.dealer_reads.append(path)
+            elif path == "dealers":
+                raise AssertionError("the complete dealer table must not be downloaded")
+            return super().get(path)
+
+    store = CountingStore()
+    assert dealer.verified_flags(store, ["a", "b", "c", "d", "a"]) == {"a": True}
+    assert store.dealer_reads == ["dealers/a", "dealers/b", "dealers/c", "dealers/d"]
     assert dealer.verified_flags(store, []) == {}
+
+
+def test_verified_flags_caps_the_number_of_dealer_reads():
+    class CountingStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.dealer_reads = 0
+
+        def get(self, path):
+            if path.startswith("dealers/"):
+                self.dealer_reads += 1
+            return super().get(path)
+
+    store = CountingStore()
+    assert dealer.verified_flags(store, [f"u{i}" for i in range(250)], limit=200) == {}
+    assert store.dealer_reads == 200
 
 
 # --------------------------------------------------------------------------- images
@@ -327,7 +354,7 @@ def test_the_rules_endpoint_never_reveals_the_key(monkeypatch):
     monkeypatch.setenv("IMGBB_API_KEY", "secret-key-123")
     out = dealer.image_upload_rules(MemoryStore(), ME, {})
     assert out["configured"] is True
-    assert out["max_bytes"] == 5 * 1024 * 1024
+    assert out["max_bytes"] == 4 * 1024 * 1024
     assert "secret-key-123" not in str(out)
     assert "endpoint" not in out, "the browser is never pointed at ImgBB"
 
@@ -395,6 +422,10 @@ def test_images_can_be_changed_only_on_your_own_post():
 def test_admin_login_needs_the_environment_to_be_configured():
     with pytest.raises(core.ServiceUnavailable):
         dealer.admin_login(MemoryStore(), ADMIN, {"email": "boss@g.network", "password": "x"})
+
+
+def test_admin_login_has_a_separate_brute_force_limit():
+    assert core.LIMITS["admin-login"] == [(5, 900), (20, 86400)]
 
 
 def test_admin_login_sets_the_claim_only_for_the_real_admin_account(admin_env, monkeypatch):
@@ -601,6 +632,172 @@ def test_reports_can_be_listed_and_closed():
     assert len(reports) == 1 and reports[0]["post"]["product"] == "iPhone 15"
     dealer.admin_close_report(store, ADMIN, {"id": reports[0]["id"]})
     assert dealer.admin_reports(store, ADMIN, {})["reports"] == []
+
+
+def test_admin_users_uses_a_bounded_recent_query_and_bounded_dealer_reads():
+    class IndexedStore(MemoryStore):
+        def __init__(self):
+            super().__init__({"dealers": {"u149": {"status": "approved", "verified": True}}})
+            self.queried = None
+            self.dealer_reads = 0
+
+        def recent_by(self, path, child, count):
+            self.queried = (path, child, count)
+            return {
+                f"u{i:03}": {"name": f"User {i}", "updated": i}
+                for i in range(149, 99, -1)
+            }
+
+        def get(self, path):
+            if path.startswith("dealers/"):
+                self.dealer_reads += 1
+            elif path == "users":
+                raise AssertionError("admin user list must not download the full users tree")
+            return super().get(path)
+
+    store = IndexedStore()
+    result = dealer.admin_users(store, ADMIN, {"limit": 50})
+
+    assert store.queried == ("users", "updated", 50)
+    assert len(result["users"]) == 50
+    assert store.dealer_reads == 50
+    assert result["users"][0]["uid"] == "u149"
+
+
+def test_admin_delete_user_uses_indexed_post_lookup():
+    class IndexedStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.lookup = None
+
+        def matching(self, path, child, value):
+            self.lookup = (path, child, value)
+            return {"-p1": {"uid": value}, "-p2": {"uid": value}}
+
+        def count(self, path):
+            return 2
+
+        def get(self, path):
+            if path == "posts":
+                raise AssertionError("delete user must not download every post")
+            return super().get(path)
+
+    store = IndexedStore()
+    # Auth disabling is isolated from this database query test.
+    original = core.disable_account
+    core.disable_account = lambda uid: True
+    try:
+        result = dealer.admin_delete_user(store, ADMIN, {"uid": "plainUid777"})
+    finally:
+        core.disable_account = original
+
+    assert store.lookup == ("posts", "uid", "plainUid777")
+    assert result["removedPosts"] == 2
+
+
+def test_admin_stats_uses_indexed_status_queries():
+    class IndexedStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.queries = []
+
+        def matching(self, path, child, value):
+            self.queries.append((path, child, value))
+            return {"one": {child: value}, "two": {child: value}} if value == "approved" else {}
+
+        def count(self, path):
+            return 7
+
+    store = IndexedStore()
+    result = dealer.admin_stats(store, ADMIN, {})
+
+    assert result["dealers"] == 2
+    assert result["pendingApplications"] == 0
+    assert result["openReports"] == 0
+    assert set(store.queries) == {
+        ("dealers", "status", "approved"),
+        ("dealers", "status", "pending"),
+        ("dealers", "status", "rejected"),
+        ("moderationReports", "status", "open"),
+    }
+
+
+def test_admin_reports_fetches_posts_only_for_the_bounded_result():
+    class CountingStore(MemoryStore):
+        def __init__(self, data=None):
+            super().__init__(data)
+            self.post_reads = 0
+
+        def get(self, path):
+            if path.startswith("posts/"):
+                self.post_reads += 1
+            return super().get(path)
+
+    reports = {
+        f"r{i}": {"status": "open", "postId": f"p{i}", "created": i}
+        for i in range(150)
+    }
+    posts = {
+        f"p{i}": {"product": f"Product {i}", "author": "Buyer", "uid": "meUid123"}
+        for i in range(150)
+    }
+    store = CountingStore({"moderationReports": reports, "posts": posts})
+
+    result = dealer.admin_reports(store, ADMIN, {})
+
+    assert len(result["reports"]) == 100
+    assert result["reports"][0]["id"] == "r149"
+    assert store.post_reads == 100
+
+
+def test_admin_applications_uses_status_index_for_filtered_views():
+    class IndexedStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.query = None
+
+        def matching(self, path, child, value):
+            self.query = (path, child, value)
+            return {
+                f"u{i:03}": {"status": value, "applied": i, "name": f"Dealer {i}"}
+                for i in range(120)
+            }
+
+        def get(self, path):
+            if path == "dealers":
+                raise AssertionError("filtered application views must use the status index")
+            return super().get(path)
+
+    store = IndexedStore()
+    result = dealer.admin_applications(store, ADMIN, {"status": "pending"})
+
+    assert store.query == ("dealers", "status", "pending")
+    assert len(result["applications"]) == 100
+    assert result["applications"][0]["uid"] == "u119"
+
+
+def test_admin_applications_reads_profiles_only_for_the_bounded_result():
+    class CountingStore(MemoryStore):
+        def __init__(self, data=None):
+            super().__init__(data)
+            self.profile_reads = 0
+
+        def get(self, path):
+            if path.startswith("users/"):
+                self.profile_reads += 1
+            return super().get(path)
+
+    dealers = {
+        f"uid{i:03}": {"status": "pending", "applied": i, "name": f"Dealer {i}"}
+        for i in range(150)
+    }
+    store = CountingStore({"dealers": dealers})
+
+    result = dealer.admin_applications(store, ADMIN, {"status": "pending"})
+
+    assert len(result["applications"]) == 100
+    assert result["applications"][0]["uid"] == "uid149"
+    assert store.profile_reads == 100
 
 
 # --------------------------------------------------------------------------- no secrets leak
@@ -966,6 +1163,13 @@ def test_the_upload_route_works_end_to_end_through_the_real_app(monkeypatch):
     import main
 
     store = MemoryStore()
+    threadpool_calls = []
+
+    async def fake_threadpool(fn, *args):
+        threadpool_calls.append(fn)
+        return fn(*args)
+
+    monkeypatch.setattr(main, "run_in_threadpool", fake_threadpool)
     monkeypatch.setattr(core, "_store", store)
     monkeypatch.setattr(core, "get_store", lambda: store)
     monkeypatch.setattr(
@@ -984,6 +1188,7 @@ def test_the_upload_route_works_end_to_end_through_the_real_app(monkeypatch):
         headers={"Content-Type": "image/png", "Authorization": "Bearer token"},
     )
     assert ok.status_code == 200, ok.text
+    assert threadpool_calls == [dealer.image_upload], "blocking Firebase/ImgBB work must run off the event loop"
     assert ok.json()["url"] == IMG
     assert "k-test" not in ok.text, "the key never comes back to the browser"
 
@@ -1482,6 +1687,8 @@ def _fake_firebase_auth(monkeypatch):
     module = types.ModuleType("firebase_admin")
     auth = types.ModuleType("firebase_admin.auth")
     auth.set_custom_user_claims = lambda *a, **k: None
+    auth.get_user = lambda uid_: types.SimpleNamespace(custom_claims={})
+    auth.UserNotFoundError = type("UserNotFoundError", (Exception,), {})
     auth.update_user = lambda *a, **k: None
     auth.revoke_refresh_tokens = lambda *a, **k: None
     module.auth = auth
@@ -1504,6 +1711,38 @@ def test_demoting_an_admin_takes_effect_on_the_next_request(monkeypatch):
     assert core._TOKEN_CACHE == {}, "the old verdict is gone, so the next call re-checks the claim"
 
 
+def test_admin_claim_updates_preserve_other_custom_claims(monkeypatch):
+    monkeypatch.setattr(core, "_app", object())
+    auth = _fake_firebase_auth(monkeypatch)
+    record = types.SimpleNamespace(custom_claims={"subscription": "pro", "support": True})
+    writes = []
+    revoked = []
+    auth.get_user = lambda uid_: record
+    auth.set_custom_user_claims = lambda uid_, claims: writes.append(claims)
+    auth.revoke_refresh_tokens = lambda uid_: revoked.append(uid_)
+
+    core.set_admin_claim("adminUid999", True)
+    assert writes[-1] == {"subscription": "pro", "support": True, "admin": True}
+    assert revoked == [], "granting the claim must leave the current login refreshable"
+
+    record.custom_claims = writes[-1]
+    core.set_admin_claim("adminUid999", False)
+    assert writes[-1] == {"subscription": "pro", "support": True}
+    assert revoked == ["adminUid999"], "demotion must invalidate already-issued admin tokens"
+
+
+def test_admin_logout_clears_claims_only_when_no_other_claims_remain(monkeypatch):
+    monkeypatch.setattr(core, "_app", object())
+    auth = _fake_firebase_auth(monkeypatch)
+    record = types.SimpleNamespace(custom_claims={"admin": True})
+    writes = []
+    auth.get_user = lambda uid_: record
+    auth.set_custom_user_claims = lambda uid_, claims: writes.append(claims)
+
+    core.set_admin_claim("adminUid999", False)
+    assert writes == [None]
+
+
 def test_disabling_an_account_drops_its_cached_verdict(monkeypatch):
     monkeypatch.setattr(core, "TOKEN_TTL", 60)
     core._TOKEN_CACHE.clear()
@@ -1514,6 +1753,23 @@ def test_disabling_an_account_drops_its_cached_verdict(monkeypatch):
     core._cached_verification("bad-actor", lambda: {"uid": "plainUid777", "exp": 9999999999})
     core.disable_account("plainUid777")
     assert core._TOKEN_CACHE == {}
+
+
+def test_disabling_an_account_clears_cache_even_if_token_revocation_fails(monkeypatch):
+    monkeypatch.setattr(core, "TOKEN_TTL", 60)
+    core._TOKEN_CACHE.clear()
+    monkeypatch.setattr(core, "_app", object())
+    auth = _fake_firebase_auth(monkeypatch)
+    monkeypatch.setattr(auth, "update_user", lambda *a, **k: None)
+
+    def fail_revoke(*args, **kwargs):
+        raise RuntimeError("temporary revocation outage")
+
+    monkeypatch.setattr(auth, "revoke_refresh_tokens", fail_revoke)
+    core._cached_verification("bad-actor", lambda: {"uid": "plainUid777", "exp": 9999999999})
+    with pytest.raises(core.ServiceUnavailable):
+        core.disable_account("plainUid777")
+    assert core._TOKEN_CACHE == {}, "a disabled account must not retain a cached valid token"
 
 
 # ---------------- membership-index backfill ----------------
@@ -1637,3 +1893,21 @@ def test_nearby_search_requires_own_saved_location_and_supported_radius():
 
 def test_nearby_distance_uses_haversine_coordinates():
     assert 1.0 < logic._distance_km(26.85, 88.73, 26.86, 88.73) < 1.2
+
+
+# --------------------------------------------------------------------------- match score input hardening
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), 0, -1, True, "12", None])
+def test_match_numeric_helper_rejects_invalid_or_non_positive_values(value):
+    assert logic._num(value) is None
+
+
+@pytest.mark.parametrize("value", [1, 12.5, 100_000_000])
+def test_match_numeric_helper_keeps_positive_finite_prices(value):
+    assert logic._num(value) == value
+
+
+@pytest.mark.parametrize("value", [100_000_001, 10**1000])
+def test_match_numeric_helper_rejects_prices_above_validation_limit(value):
+    assert logic._num(value) is None

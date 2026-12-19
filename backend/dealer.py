@@ -28,7 +28,7 @@ from core import Forbidden, NotFound, ServiceUnavailable, Unauthorized, Validati
 # --------------------------------------------------------------------------- settings
 
 IMG_UPLOAD_LIMIT = 6  # finished product images per post
-IMG_MAX_BYTES = 5 * 1024 * 1024  # ImgBB's own limit for a free account
+IMG_MAX_BYTES = 4 * 1024 * 1024  # keep uploads below Vercel's default 4.5 MB request cap
 IMG_HOSTS = ("i.ibb.co", "ibb.co")
 IMGBB_ENDPOINT = "https://api.imgbb.com/1/upload"
 IMG_TIMEOUT = 15  # seconds; a slow image host must not hold a serverless function open
@@ -74,26 +74,25 @@ def is_verified(store, user_id):
 
 
 def verified_flags(store, user_ids, limit=200):
-    """{uid: True} for the dealer-verified authors among these ids, in one read.
+    """{uid: True} for verified authors in this bounded set of post owners.
 
-    The feed needs this to draw badges without a read per card.
+    Read only the requested dealer records. An indexed query for verified=True still returns
+    every verified dealer in the database, which grows with the entire marketplace rather than
+    with the feed being rendered.
     """
-    wanted = {u for u in user_ids if isinstance(u, str) and u}
-    if not wanted:
-        return {}
-    if len(wanted) > limit:
-        wanted = set(list(wanted)[:limit])
-    rows = store.get("dealers")
-    if not isinstance(rows, dict):
-        return {}
-    return {
-        uid: True
-        for uid, row in rows.items()
-        if uid in wanted
-        and isinstance(row, dict)
-        and row.get("verified") is True
-        and row.get("status") == "approved"
-    }
+    wanted = list(dict.fromkeys(
+        uid for uid in user_ids if isinstance(uid, str) and uid
+    ))[:limit]
+    verified = {}
+    for uid in wanted:
+        row = store.get(f"dealers/{uid}")
+        if (
+            isinstance(row, dict)
+            and row.get("verified") is True
+            and row.get("status") == "approved"
+        ):
+            verified[uid] = True
+    return verified
 
 
 def verify_allowed(store, user_id):
@@ -294,7 +293,7 @@ def image_upload(store, user, body):
     if not body:
         raise ValidationError("The picture is empty.")
     if len(body) > IMG_MAX_BYTES:
-        raise ValidationError("That picture is too large. The limit is 5 MB.")
+        raise ValidationError("That picture is too large. The limit is 4 MB.")
     kind = sniff_image(body)
     if kind is None:
         raise ValidationError("Use a JPG, PNG, WebP or GIF picture.")
@@ -406,6 +405,7 @@ def admin_login(store, user, data):
     """
     data = core.require_dict(data)
     core.hit(store, user["uid"], "any")
+    core.hit(store, user["uid"], "admin-login")
     if not _configured():
         raise core.ServiceUnavailable("The admin login is not set up yet.")
 
@@ -458,6 +458,19 @@ def _count(rows):
     return len(rows) if isinstance(rows, dict) else 0
 
 
+def _matching(store, path, child, value):
+    """Use an indexed Firebase query when available; keep simple test stores compatible."""
+    query = getattr(store, "matching", None)
+    if callable(query):
+        return query(path, child, value)
+    rows = store.get(path) or {}
+    return {
+        key: row
+        for key, row in (rows.items() if isinstance(rows, dict) else [])
+        if isinstance(row, dict) and row.get(child) == value
+    }
+
+
 def _count_of(store, path):
     """Exact record count for a path, using the store's cheap shallow read when it has one.
 
@@ -475,20 +488,18 @@ def admin_stats(store, user, data):
     core.require_dict(data or {})
     core.hit(store, user["uid"], "any")
 
-    dealers = store.get("dealers") or {}
-    dealers = dealers if isinstance(dealers, dict) else {}
-    statuses = [row.get("status") for row in dealers.values() if isinstance(row, dict)]
-    reports = store.get("moderationReports") or {}
-    reports = reports if isinstance(reports, dict) else {}
-    open_reports = sum(1 for row in reports.values() if isinstance(row, dict) and row.get("status") == "open")
+    approved = _matching(store, "dealers", "status", "approved")
+    pending = _matching(store, "dealers", "status", "pending")
+    rejected = _matching(store, "dealers", "status", "rejected")
+    open_reports = _matching(store, "moderationReports", "status", "open")
     return {
         "users": _count_of(store, "users"),
         "posts": _count_of(store, "posts"),
-        "dealers": statuses.count("approved"),
-        "pendingApplications": statuses.count("pending"),
-        "rejectedApplications": statuses.count("rejected"),
+        "dealers": len(approved),
+        "pendingApplications": len(pending),
+        "rejectedApplications": len(rejected),
         "groupBuys": _count_of(store, "groupBuys"),
-        "openReports": open_reports,
+        "openReports": len(open_reports),
     }
 
 
@@ -501,13 +512,22 @@ def admin_applications(store, user, data):
     if wanted not in ("pending", "approved", "rejected", "withdrawn", "all"):
         raise ValidationError("Unknown application status.")
 
-    rows = store.get("dealers") or {}
+    if wanted == "all":
+        recent_by = getattr(store, "recent_by", None)
+        rows = recent_by("dealers", "applied", 100) if callable(recent_by) else store.get("dealers")
+    else:
+        rows = _matching(store, "dealers", "status", wanted)
+    candidates = [
+        (uid, row)
+        for uid, row in (rows.items() if isinstance(rows, dict) else [])
+        if isinstance(row, dict)
+    ]
+    candidates.sort(key=lambda item: int(item[1].get("applied") or 0), reverse=True)
+
+    # The dashboard returns at most 100 applications. Do not perform profile reads for rows that
+    # will be discarded after sorting; this keeps the request's database work bounded.
     out = []
-    for uid, row in (rows.items() if isinstance(rows, dict) else []):
-        if not isinstance(row, dict):
-            continue
-        if wanted != "all" and row.get("status") != wanted:
-            continue
+    for uid, row in candidates[:100]:
         profile = store.get(f"users/{uid}") or {}
         out.append(
             {
@@ -524,14 +544,10 @@ def admin_applications(store, user, data):
                 "decided": row.get("decided"),
                 "note": row.get("note", ""),
                 "email": profile.get("email", "") if isinstance(profile, dict) else "",
-                # There used to be a `postsByUser/{uid}` counter here. Nothing ever wrote that
-                # index, so the column was always "—". It is gone rather than maintained: a third
-                # index that can drift is worse than no number. Post totals per user are available
-                # from /api/admin/posts when an admin actually needs them.
+                # Post totals are available from /api/admin/posts when an admin needs them.
             }
         )
-    out.sort(key=lambda item: int(item.get("applied") or 0), reverse=True)
-    return {"applications": out[:100], "status": wanted}
+    return {"applications": out, "status": wanted}
 
 
 def admin_decide_dealer(store, user, data):
@@ -574,10 +590,10 @@ def admin_posts(store, user, data):
     data = core.require_dict(data or {})
     core.hit(store, user["uid"], "any")
     limit = core.whole(data.get("limit") or 50, "Limit", 1, 100)
-    reports = store.get("moderationReports") or {}
+    reports = _matching(store, "moderationReports", "status", "open")
     by_post = {}
     for row in (reports.values() if isinstance(reports, dict) else []):
-        if isinstance(row, dict) and row.get("status") == "open":
+        if isinstance(row, dict):
             by_post[row.get("postId")] = by_post.get(row.get("postId"), 0) + 1
 
     recent = store.recent("posts", limit)
@@ -646,19 +662,24 @@ def _post_authors(store, sample):
 
 
 def admin_users(store, user, data):
-    """Users with their role and verification state, so the admin can act on an account."""
+    """Recent users with their role and verification state, without downloading the full user tree."""
     require_admin(user)
     data = core.require_dict(data or {})
     core.hit(store, user["uid"], "any")
     limit = core.whole(data.get("limit") or 50, "Limit", 1, 100)
-    users = store.get("users") or {}
-    dealers = store.get("dealers") or {}
-    dealers = dealers if isinstance(dealers, dict) else {}
+
+    recent_by = getattr(store, "recent_by", None)
+    if callable(recent_by):
+        users = recent_by("users", "updated", limit)
+    else:
+        users = store.get("users") or {}
     rows = []
     for uid, profile in (users.items() if isinstance(users, dict) else []):
         if not isinstance(profile, dict):
             continue
-        dealer = dealers.get(uid) if isinstance(dealers.get(uid), dict) else {}
+        # The list is capped before per-user lookups, so database work is bounded by the page size.
+        dealer = store.get(f"dealers/{uid}") or {}
+        dealer = dealer if isinstance(dealer, dict) else {}
         rows.append(
             {
                 "uid": uid,
@@ -674,7 +695,6 @@ def admin_users(store, user, data):
     rows.sort(key=lambda item: int(item.get("created") or 0), reverse=True)
     return {"users": rows[:limit]}
 
-
 def admin_delete_user(store, user, data):
     """Disable (not erase) an account: posts are removed, the login is disabled, data is kept.
 
@@ -688,7 +708,11 @@ def admin_delete_user(store, user, data):
         raise ValidationError("You can't disable your own admin account.")
     reason = core.text(data.get("reason"), "Reason", max_len=300, required=False)
 
-    posts = store.get("posts") or {}
+    matching = getattr(store, "matching", None)
+    if callable(matching):
+        posts = matching("posts", "uid", target)
+    else:
+        posts = store.get("posts") or {}
     removed = [
         key
         for key, post in (posts.items() if isinstance(posts, dict) else [])
@@ -705,8 +729,11 @@ def admin_delete_user(store, user, data):
         "created": core.now_ms(),
     }
     updates[f"users/{target}/disabled"] = True
-    store.update(updates)
+    # Disable Firebase Auth first. If that fails, do not leave a database-only disabled flag
+    # that the token verifier does not enforce. A later database failure is safe: the account
+    # remains disabled and the admin can retry the cleanup.
     core.disable_account(target)
+    store.update(updates)
     return {"ok": True, "removedPosts": len(removed), "sampled": more}
 
 
@@ -754,16 +781,24 @@ def admin_reports(store, user, data):
     require_admin(user)
     core.require_dict(data or {})
     core.hit(store, user["uid"], "any")
-    rows = store.get("moderationReports") or {}
+    rows = _matching(store, "moderationReports", "status", "open")
+    candidates = [
+        (key, row)
+        for key, row in (rows.items() if isinstance(rows, dict) else [])
+        if isinstance(row, dict) and row.get("status") == "open"
+    ]
+    candidates.sort(key=lambda item: int(item[1].get("created") or 0), reverse=True)
+
+    # Bound database reads as well as the response size. Fetching each post before slicing the
+    # result made this endpoint perform one extra read for every historical open report.
     out = []
-    for key, row in (rows.items() if isinstance(rows, dict) else []):
-        if not isinstance(row, dict) or row.get("status") != "open":
-            continue
-        post = store.get(f"posts/{row.get('postId')}")
+    for key, row in candidates[:100]:
+        post_id = row.get("postId")
+        post = store.get(f"posts/{post_id}") if isinstance(post_id, str) and post_id else None
         out.append(
             {
                 "id": key,
-                "postId": row.get("postId", ""),
+                "postId": post_id or "",
                 "reporter": row.get("reporter", ""),
                 "reason": row.get("reason", ""),
                 "created": row.get("created"),
@@ -778,8 +813,7 @@ def admin_reports(store, user, data):
                 ),
             }
         )
-    out.sort(key=lambda item: int(item.get("created") or 0), reverse=True)
-    return {"reports": out[:100]}
+    return {"reports": out}
 
 
 def admin_close_report(store, user, data):

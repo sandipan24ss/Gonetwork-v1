@@ -14,7 +14,6 @@ import {
   report,
   watchAuth,
   connectionState,
-  reconnectNow,
   onTabResumed,
   onConnectionRestored,
 } from "./core.js";
@@ -578,7 +577,7 @@ function loadInbox(keep = false) {
     if (keeping) return; // something usable is on screen: do not replace it with an error
     const down = connectionState() === "down";
     listEl.innerHTML = down
-      ? '<div class="empty"><h3>Couldn\'t load messages</h3><p>The connection to the database dropped. Reconnect to load your chats again — nothing is lost.</p><button type="button" class="btn btn-main" data-action="reconnectData">Reconnect</button></div>'
+      ? '<div class="empty"><h3>Couldn\'t load messages</h3><p>The connection to the database dropped. Check your connection and try again.</p><button type="button" class="btn btn-main" data-action="retryInbox">Try again</button></div>'
       : '<div class="empty"><h3>Couldn\'t load messages</h3><p>The database did not answer in time. Check your internet connection.</p><button type="button" class="btn btn-main" data-action="retryInbox">Try again</button></div>';
   }, INBOX_TIMEOUT_MS);
   stopInbox = onValue(
@@ -697,13 +696,6 @@ listEl.addEventListener("click", (event) => {
   if (retry) {
     loadInbox();
     return;
-  }
-  const reconnect = event.target.closest('[data-action="reconnectData"]');
-  if (reconnect) {
-    reconnect.disabled = true;
-    reconnect.textContent = "Reconnecting…";
-    if (!reconnectNow()) location.reload();
-    setTimeout(loadInbox, 1500);
   }
 });
 
