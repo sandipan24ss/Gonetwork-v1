@@ -586,6 +586,23 @@ class FirebaseStore:
             or {}
         )
 
+    def keys_page(self, path, cursor=None, limit=200):
+        """Read a bounded page of child keys for resumable one-off index migrations."""
+        from firebase_admin import db
+
+        safe_path(path)
+        limit = whole(limit, "Limit", 1, 500)
+        query = db.reference(path).order_by_key()
+        if cursor:
+            query = query.start_at(cursor)
+        rows = self._run(lambda: query.limit_to_first(limit + (1 if cursor else 0)).get())
+        rows = rows if isinstance(rows, dict) else {}
+        keys = sorted(rows)
+        if cursor and keys and keys[0] == cursor:
+            keys = keys[1:]
+        page = keys[:limit]
+        return {"keys": page, "has_more": len(keys) > limit}
+
 
 _store = None
 
