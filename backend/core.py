@@ -762,8 +762,12 @@ class Guard:
         raw = headers.get(b"x-real-ip")
         ip = raw.strip().decode("latin-1")[:64] if raw else (scope.get("client") or ("?",))[0]
         now, (limit, window) = time.time(), IP_LIMIT
-        if len(self._ips) > 5000:
+        if ip not in self._ips and len(self._ips) >= 5000:
+            # Prune expired entries first, then evict the oldest insertion if a burst of unique
+            # addresses is still active. Never let an IP spray grow this per-instance map forever.
             self._ips = {k: v for k, v in self._ips.items() if now - v[0] < window}
+            while len(self._ips) >= 5000:
+                self._ips.pop(next(iter(self._ips)))
         start, count = self._ips.get(ip, (now, 0))
         if now - start >= window:
             start, count = now, 0
