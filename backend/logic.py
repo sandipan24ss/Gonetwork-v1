@@ -18,6 +18,7 @@ from collections import Counter
 
 import core
 import dealer
+import nearby_geo
 from core import Forbidden, NotFound, ValidationError
 
 
@@ -564,8 +565,6 @@ def send_group_message(store, user, data):
 # --------------------------------------------------------------------------- nearby discovery
 
 
-import nearby_geo
-
 def _nearby_index_row(uid, row):
     """The bucket row contains only the fields required for exact server-side filtering."""
     return {
@@ -593,8 +592,9 @@ def nearby_location(store, user, data):
         old = store.get(f"nearbyLocations/{uid}")
         updates = {f"nearbyLocations/{uid}": None}
         if isinstance(old, dict):
-            prefix = old.get("geohash") or nearby_geo.encode(
-                float(old.get("latitude", 0)), float(old.get("longitude", 0)))
+            prefix = old.get("geohash")
+            if not isinstance(prefix, str) or not re.fullmatch(r"[0123456789bcdefghjkmnpqrstuvwxyz]{3}", prefix):
+                prefix = nearby_geo.encode(float(old.get("latitude", 0)), float(old.get("longitude", 0)))
             updates[f"nearbyGeo/{prefix}/{uid}"] = None
         store.update(updates)
         return {"ok": True, "saved": False}
@@ -616,7 +616,7 @@ def nearby_location(store, user, data):
                f"nearbyGeo/{row['geohash']}/{uid}": _nearby_index_row(uid, row)}
     if isinstance(old, dict):
         old_prefix = old.get("geohash")
-        if not old_prefix:
+        if not isinstance(old_prefix, str) or not re.fullmatch(r"[0123456789bcdefghjkmnpqrstuvwxyz]{3}", old_prefix):
             old_prefix = nearby_geo.encode(float(old.get("latitude", 0)), float(old.get("longitude", 0)))
         if old_prefix != row["geohash"]:
             updates[f"nearbyGeo/{old_prefix}/{uid}"] = None
@@ -735,7 +735,10 @@ def admin_rebuild_nearby_index(store, user, data):
         if not isinstance(row, dict) or row.get("consent") is False:
             continue
         try:
-            prefix = nearby_geo.encode(float(row["latitude"]), float(row["longitude"]))
+            lat, lon = float(row["latitude"]), float(row["longitude"])
+            if not math.isfinite(lat) or not math.isfinite(lon) or not -90 <= lat <= 90 or not -180 <= lon <= 180:
+                continue
+            prefix = nearby_geo.encode(lat, lon)
         except (KeyError, TypeError, ValueError):
             continue
         # Keep canonical row compatible with both old and new readers.
