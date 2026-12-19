@@ -1,0 +1,67 @@
+"""Geohash helpers for the opt-in nearby discovery index.
+
+The index stores one row at nearbyGeo/{geohash-prefix}/{uid}. Prefix precision 4
+keeps bucket fan-out modest; exact haversine filtering remains authoritative.
+"""
+import math
+
+PRECISION = 4
+LAT_STEP_KM = 8.0
+
+
+def encode(latitude, longitude, precision=PRECISION):
+    """Return a standard geohash; coordinates are already rounded before indexing."""
+    alphabet = "0123456789bcdefghjkmnpqrstuvwxyz"
+    lat = [-90.0, 90.0]
+    lon = [-180.0, 180.0]
+    bits = [16, 8, 4, 2, 1]
+    even = True
+    bit = ch = 0
+    out = []
+    while len(out) < precision:
+        if even:
+            mid = (lon[0] + lon[1]) / 2
+            if longitude >= mid:
+                ch |= bits[bit]
+                lon[0] = mid
+            else:
+                lon[1] = mid
+        else:
+            mid = (lat[0] + lat[1]) / 2
+            if latitude >= mid:
+                ch |= bits[bit]
+                lat[0] = mid
+            else:
+                lat[1] = mid
+        even = not even
+        if bit < 4:
+            bit += 1
+        else:
+            out.append(alphabet[ch])
+            bit = ch = 0
+    return "".join(out)
+
+
+def covering_prefixes(latitude, longitude, radius_km, precision=PRECISION):
+    """Sample a conservative bounding box at < half-cell spacing, including dateline wrap."""
+    lat_delta = radius_km / 110.574
+    cos_lat = max(0.01, abs(math.cos(math.radians(latitude))))
+    lon_delta = min(180.0, radius_km / (111.320 * cos_lat))
+    lat_min = max(-90.0, latitude - lat_delta)
+    lat_max = min(90.0, latitude + lat_delta)
+    lat_count = max(1, int(math.ceil((lat_max - lat_min) * 110.574 / LAT_STEP_KM)))
+    lon_step_deg = LAT_STEP_KM / (111.320 * cos_lat)
+    lon_count = max(1, int(math.ceil((2 * lon_delta) / lon_step_deg)))
+    # Avoid pathological work near the poles; the caller can retry with a smaller radius.
+    if (lat_count + 1) * (lon_count + 1) > 10000:
+        raise ValueError("Search area is too large to index safely.")
+    prefixes = set()
+    for i in range(lat_count + 1):
+        lat = lat_min + (lat_max - lat_min) * i / lat_count
+        for j in range(lon_count + 1):
+            lon = longitude - lon_delta + (2 * lon_delta) * j / lon_count
+            lon = ((lon + 180.0) % 360.0) - 180.0
+            prefixes.add(encode(lat, lon, precision))
+            if len(prefixes) > 256:
+                raise ValueError("Search area is too large to index safely.")
+    return sorted(prefixes)
