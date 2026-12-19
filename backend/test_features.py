@@ -831,9 +831,9 @@ def test_graph_of_routes_is_additive(monkeypatch, tmp_path):
     assert "/api/post/create" in main.ROUTES  # untouched
     assert "/api/dealer/apply" in main.ROUTES
     assert "/api/admin/stats" in main.ROUTES
-    # 15 original + 16 dealer/admin dashboard + 1 one-off membership-index backfill
-    # (the picture upload is registered separately). /api/images/confirm removed: 33 -> 32.
-    assert len(main.ROUTES) == 15 + 16 + 1 + 2  # two nearby discovery endpoints
+    # 15 original + 16 dealer/admin dashboard + 2 maintenance routes
+    # (group-index + nearby-index); picture upload is registered separately.
+    assert len(main.ROUTES) == 15 + 16 + 2 + 2  # two nearby discovery endpoints
     assert "/api/images/confirm" not in main.ROUTES, "the URL-registration route must be gone"
     paths = {r.path for r in main.app.routes}
     assert "/api/images/upload" in paths
@@ -1388,8 +1388,9 @@ def test_every_admin_route_is_guarded_before_its_handler(monkeypatch):
     # ADMIN_EMAIL / ADMIN_PASSWORD itself. Everything else under the prefix must be admin-only.
     assert "/api/admin/login" not in [p for p in admin_paths if p not in main.PUBLIC_ADMIN_ROUTES]
     guarded_paths = [p for p in admin_paths if p not in main.PUBLIC_ADMIN_ROUTES]
-    # 10 original + /api/admin/rebuild-group-index (login is the 12th and is not guarded here)
-    assert len(guarded_paths) == 11
+    # 10 admin operations + the group-index and nearby-index maintenance routes.
+    # Login is excluded because it is the route used to obtain the admin claim.
+    assert len(guarded_paths) == 12
     for path in guarded_paths:
         out = client.post(path, json={}, headers={"Authorization": "Bearer token"})
         assert out.status_code == 403, f"{path} answered {out.status_code}"
