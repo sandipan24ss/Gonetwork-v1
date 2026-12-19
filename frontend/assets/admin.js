@@ -120,7 +120,7 @@ el.adminForm?.addEventListener("submit", async (event) => {
   el.adminBtn.textContent = "Unlock dashboard";
 });
 
-$("lock")?.addEventListener("click", async () => {
+async function logoutAdmin() {
   try {
     // The backend removes the admin claim and revokes refresh tokens. Sign out locally too:
     // refreshing the revoked token would fail, and leaving it in Auth would keep stale UI state.
@@ -133,7 +133,8 @@ $("lock")?.addEventListener("click", async () => {
   }
   el.dashboard.style.display = "none";
   el.adminForm.style.display = "none";
-});
+}
+$("lock")?.addEventListener("click", logoutAdmin);
 
 $("refresh")?.addEventListener("click", () => loadAll());
 el.statusFilter?.addEventListener("change", () => loadApplications());
