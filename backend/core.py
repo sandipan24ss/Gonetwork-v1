@@ -405,10 +405,11 @@ def _bump_once(store, path, bump, user_id, name):
 #     the check re-runs at least once per TOKEN_TTL seconds (0 disables the cache entirely),
 #   * an entry is stored against the token's SHA-256, never the token, and is dropped the moment
 #     the token expires, so no credential is kept around longer than its own lifetime,
-#   * logout, revocation, disabling or an admin change can clear it explicitly (forget_token /
-#     forget_user), so the next look at that account goes back to Google,
+#   * this cache is opt-in: serverless instances cannot invalidate one another's local memory,
+#     so a non-zero TTL necessarily creates a revocation/disable delay on other instances,
 #   * failures are never cached: a bad token is re-checked every time it is presented.
-TOKEN_TTL = max(0, int(os.environ.get("TOKEN_CACHE_SECONDS", "60")))
+# Security default is no cache. Operators may opt into a short revocation window explicitly.
+TOKEN_TTL = max(0, int(os.environ.get("TOKEN_CACHE_SECONDS", "0")))
 _TOKEN_CACHE = {}
 _TOKEN_CACHE_MAX = 2000
 _TOKEN_PRUNE_EVERY = 256  # entries examined per prune pass, so the sweep stays cheap
@@ -680,7 +681,11 @@ def set_admin_claim(user_id, is_admin):
         else:
             claims.pop("admin", None)
         auth.set_custom_user_claims(account_id, claims or None)
-        forget_user(account_id)  # a promotion or demotion takes effect on the very next request
+        if not is_admin:
+            # Removing a custom claim does not rewrite already-issued ID tokens. Revoke refresh
+            # tokens as well so check_revoked=True rejects a stale admin token on every instance.
+            auth.revoke_refresh_tokens(account_id)
+        forget_user(account_id)  # drop this instance's cached verdicts too
     except ApiError:
         raise
     except Exception:
