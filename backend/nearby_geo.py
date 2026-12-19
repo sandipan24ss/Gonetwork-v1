@@ -5,12 +5,19 @@ keeps bucket fan-out modest; exact haversine filtering remains authoritative.
 """
 import math
 
-PRECISION = 4
+PRECISION = 3
 LAT_STEP_KM = 8.0
 
 
 def encode(latitude, longitude, precision=PRECISION):
     """Return a standard geohash; coordinates are already rounded before indexing."""
+    if not math.isfinite(float(latitude)) or not math.isfinite(float(longitude)):
+        raise ValueError("Coordinates must be finite.")
+    if not -90 <= float(latitude) <= 90 or not -180 <= float(longitude) <= 180:
+        raise ValueError("Coordinates are out of range.")
+    if not isinstance(precision, int) or not 1 <= precision <= 12:
+        raise ValueError("Invalid geohash precision.")
+    latitude, longitude = float(latitude), float(longitude)
     alphabet = "0123456789bcdefghjkmnpqrstuvwxyz"
     lat = [-90.0, 90.0]
     lon = [-180.0, 180.0]
@@ -45,10 +52,13 @@ def encode(latitude, longitude, precision=PRECISION):
 def covering_prefixes(latitude, longitude, radius_km, precision=PRECISION):
     """Sample a conservative bounding box at < half-cell spacing, including dateline wrap."""
     lat_delta = radius_km / 110.574
-    cos_lat = max(0.01, abs(math.cos(math.radians(latitude))))
-    lon_delta = min(180.0, radius_km / (111.320 * cos_lat))
     lat_min = max(-90.0, latitude - lat_delta)
     lat_max = min(90.0, latitude + lat_delta)
+    # Use the smallest cosine across the latitude band so the longitude box remains conservative.
+    cos_lat = max(0.01, min(abs(math.cos(math.radians(lat_min))),
+                            abs(math.cos(math.radians(lat_max))),
+                            abs(math.cos(math.radians(latitude)))))
+    lon_delta = min(180.0, radius_km / (111.320 * cos_lat))
     lat_count = max(1, int(math.ceil((lat_max - lat_min) * 110.574 / LAT_STEP_KM)))
     lon_step_deg = LAT_STEP_KM / (111.320 * cos_lat)
     lon_count = max(1, int(math.ceil((2 * lon_delta) / lon_step_deg)))
