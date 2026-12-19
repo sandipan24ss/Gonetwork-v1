@@ -2064,3 +2064,12 @@ def test_geohash_covering_prefixes_remain_bounded_at_the_pole():
     assert 0 < len(prefixes) <= 256
     # At the pole every longitude is the same physical point, but geohash
     # buckets still differ by longitude; all returned work remains bounded.
+
+
+def test_geohash_covering_prefixes_include_all_longitudes_when_radius_reaches_pole():
+    import nearby_geo
+    prefixes = set(nearby_geo.covering_prefixes(89.9, 0, 100))
+    # The search circle reaches the North Pole, so a point just below it can
+    # be nearby regardless of longitude. Opposite-longitude buckets matter.
+    assert nearby_geo.encode(89.5, 179.9) in prefixes
+    assert nearby_geo.encode(89.5, -179.9) in prefixes
