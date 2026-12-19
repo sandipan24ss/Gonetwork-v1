@@ -588,6 +588,8 @@ def nearby_location(store, user, data):
             return {"saved": False}
         return {"saved": True, "area": row.get("area", "")}
     _begin(store, user, "nearby")
+    if store.get("nearbyGeoMeta/maintenance") is True:
+        raise core.ServiceUnavailable("Nearby location updates are temporarily paused for index maintenance.")
     if action == "remove":
         old = store.get(f"nearbyLocations/{uid}")
         updates = {f"nearbyLocations/{uid}": None}
@@ -718,7 +720,14 @@ def admin_rebuild_nearby_index(store, user, data):
     if cursor is not None:
         cursor = core.uid(cursor, "Cursor")
     if not cursor:
-        store.set("nearbyGeoMeta/complete", False)
+        if store.get("nearbyGeoMeta/maintenance") is True:
+            cursor = store.get("nearbyGeoMeta/lastKey") or None
+        else:
+            store.update({
+                "nearbyGeoMeta/complete": False,
+                "nearbyGeoMeta/maintenance": True,
+                "nearbyGeoMeta/lastKey": "",
+            })
     pager = getattr(store, "keys_page", None)
     if callable(pager):
         page = pager("nearbyLocations", cursor=cursor, limit=limit)
@@ -751,6 +760,7 @@ def admin_rebuild_nearby_index(store, user, data):
     store.update({
         "nearbyGeoMeta/lastKey": next_cursor or "",
         "nearbyGeoMeta/complete": bool(done),
+        "nearbyGeoMeta/maintenance": not done,
     })
     return {"processed": len(keys), "nextCursor": None if done else next_cursor,
             "done": done, "indexed": len(updates) // 2}
