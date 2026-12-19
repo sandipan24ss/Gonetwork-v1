@@ -1895,6 +1895,11 @@ def test_match_numeric_helper_rejects_invalid_or_non_positive_values(value):
     assert logic._num(value) is None
 
 
-@pytest.mark.parametrize("value", [1, 12.5, 10**1000])
-def test_match_numeric_helper_keeps_positive_finite_numbers(value):
+@pytest.mark.parametrize("value", [1, 12.5, 100_000_000])
+def test_match_numeric_helper_keeps_positive_finite_prices(value):
     assert logic._num(value) == value
+
+
+@pytest.mark.parametrize("value", [100_000_001, 10**1000])
+def test_match_numeric_helper_rejects_prices_above_validation_limit(value):
+    assert logic._num(value) is None
