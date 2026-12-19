@@ -1885,3 +1885,16 @@ def test_nearby_search_requires_own_saved_location_and_supported_radius():
 
 def test_nearby_distance_uses_haversine_coordinates():
     assert 1.0 < logic._distance_km(26.85, 88.73, 26.86, 88.73) < 1.2
+
+
+# --------------------------------------------------------------------------- match score input hardening
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), 0, -1, True, "12", None])
+def test_match_numeric_helper_rejects_invalid_or_non_positive_values(value):
+    assert logic._num(value) is None
+
+
+@pytest.mark.parametrize("value", [1, 12.5, 10**1000])
+def test_match_numeric_helper_keeps_positive_finite_numbers(value):
+    assert logic._num(value) == value
