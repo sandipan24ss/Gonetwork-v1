@@ -1716,15 +1716,19 @@ def test_admin_claim_updates_preserve_other_custom_claims(monkeypatch):
     auth = _fake_firebase_auth(monkeypatch)
     record = types.SimpleNamespace(custom_claims={"subscription": "pro", "support": True})
     writes = []
+    revoked = []
     auth.get_user = lambda uid_: record
     auth.set_custom_user_claims = lambda uid_, claims: writes.append(claims)
+    auth.revoke_refresh_tokens = lambda uid_: revoked.append(uid_)
 
     core.set_admin_claim("adminUid999", True)
     assert writes[-1] == {"subscription": "pro", "support": True, "admin": True}
+    assert revoked == [], "granting the claim must leave the current login refreshable"
 
     record.custom_claims = writes[-1]
     core.set_admin_claim("adminUid999", False)
     assert writes[-1] == {"subscription": "pro", "support": True}
+    assert revoked == ["adminUid999"], "demotion must invalidate already-issued admin tokens"
 
 
 def test_admin_logout_clears_claims_only_when_no_other_claims_remain(monkeypatch):
