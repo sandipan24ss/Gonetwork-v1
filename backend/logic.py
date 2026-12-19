@@ -565,6 +565,20 @@ def send_group_message(store, user, data):
 # --------------------------------------------------------------------------- nearby discovery
 
 
+def _nearby_prefix(row):
+    """Return a valid stored prefix, or derive one from a legacy coordinate pair."""
+    prefix = row.get("geohash")
+    if isinstance(prefix, str) and re.fullmatch(r"[0123456789bcdefghjkmnpqrstuvwxyz]{3}", prefix):
+        return prefix
+    try:
+        lat, lon = float(row["latitude"]), float(row["longitude"])
+        if not math.isfinite(lat) or not math.isfinite(lon) or not -90 <= lat <= 90 or not -180 <= lon <= 180:
+            return None
+        return nearby_geo.encode(lat, lon)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
 def _nearby_index_row(uid, row):
     """The bucket row contains only the fields required for exact server-side filtering."""
     return {
@@ -594,18 +608,17 @@ def nearby_location(store, user, data):
         old = store.get(f"nearbyLocations/{uid}")
         updates = {f"nearbyLocations/{uid}": None}
         if isinstance(old, dict):
-            prefix = old.get("geohash")
-            if not isinstance(prefix, str) or not re.fullmatch(r"[0123456789bcdefghjkmnpqrstuvwxyz]{3}", prefix):
-                prefix = nearby_geo.encode(float(old.get("latitude", 0)), float(old.get("longitude", 0)))
-            updates[f"nearbyGeo/{prefix}/{uid}"] = None
+            prefix = _nearby_prefix(old)
+            if prefix:
+                updates[f"nearbyGeo/{prefix}/{uid}"] = None
         store.update(updates)
         return {"ok": True, "saved": False}
     if action != "save":
         raise ValidationError("Choose a valid location action.")
     lat, lon = data.get("latitude"), data.get("longitude")
-    if isinstance(lat, bool) or not isinstance(lat, (int, float)) or not math.isfinite(float(lat)) or not -90 <= lat <= 90:
+    if isinstance(lat, bool) or not isinstance(lat, (int, float)) or not -90 <= lat <= 90 or not math.isfinite(float(lat)):
         raise ValidationError("Your location could not be verified.")
-    if isinstance(lon, bool) or not isinstance(lon, (int, float)) or not math.isfinite(float(lon)) or not -180 <= lon <= 180:
+    if isinstance(lon, bool) or not isinstance(lon, (int, float)) or not -180 <= lon <= 180 or not math.isfinite(float(lon)):
         raise ValidationError("Your location could not be verified.")
     area = core.text(data.get("area"), "Area", min_len=2, max_len=80, required=False) or "Nearby area"
     # Store rounded coordinates (~100 m granularity); raw GPS values are discarded immediately.
@@ -617,10 +630,8 @@ def nearby_location(store, user, data):
     updates = {f"nearbyLocations/{uid}": row,
                f"nearbyGeo/{row['geohash']}/{uid}": _nearby_index_row(uid, row)}
     if isinstance(old, dict):
-        old_prefix = old.get("geohash")
-        if not isinstance(old_prefix, str) or not re.fullmatch(r"[0123456789bcdefghjkmnpqrstuvwxyz]{3}", old_prefix):
-            old_prefix = nearby_geo.encode(float(old.get("latitude", 0)), float(old.get("longitude", 0)))
-        if old_prefix != row["geohash"]:
+        old_prefix = _nearby_prefix(old)
+        if old_prefix and old_prefix != row["geohash"]:
             updates[f"nearbyGeo/{old_prefix}/{uid}"] = None
     store.update(updates)
     return {"ok": True, "saved": True, "area": area}
