@@ -58,7 +58,12 @@ def covering_prefixes(latitude, longitude, radius_km, precision=PRECISION):
     cos_lat = max(0.01, min(abs(math.cos(math.radians(lat_min))),
                             abs(math.cos(math.radians(lat_max))),
                             abs(math.cos(math.radians(latitude)))))
-    lon_delta = min(180.0, radius_km / (111.320 * cos_lat))
+    # If the radius reaches either pole, every longitude can be within range
+    # by travelling over the pole; a narrower longitude box would miss users.
+    if lat_min <= -90.0 or lat_max >= 90.0:
+        lon_delta = 180.0
+    else:
+        lon_delta = min(180.0, radius_km / (111.320 * cos_lat))
     lat_count = max(1, int(math.ceil((lat_max - lat_min) * 110.574 / LAT_STEP_KM)))
     # At high latitudes, a geohash longitude cell becomes physically narrow.
     # Sampling only every LAT_STEP_KM can skip entire cells near the poles, so
