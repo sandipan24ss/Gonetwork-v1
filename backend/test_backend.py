@@ -458,6 +458,14 @@ def test_guard_ip_throttle(monkeypatch):
     assert codes == [200, 200, 200, 429, 429]
 
 
+def test_guard_ip_throttle_memory_stays_bounded():
+    guard = core.Guard(inner_app)
+    for i in range(5100):
+        scope = {"type": "http", "headers": [], "client": (f"client-{i}", 1)}
+        guard._ip_throttled(scope)
+    assert len(guard._ips) == 5000
+
+
 def test_guard_ip_throttle_ignores_untrusted_forwarded_for(monkeypatch):
     monkeypatch.setattr(core, "IP_LIMIT", (3, 60))
     guard = core.Guard(inner_app)
