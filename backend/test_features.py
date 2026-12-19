@@ -1911,3 +1911,116 @@ def test_match_numeric_helper_keeps_positive_finite_prices(value):
 @pytest.mark.parametrize("value", [100_000_001, 10**1000])
 def test_match_numeric_helper_rejects_prices_above_validation_limit(value):
     assert logic._num(value) is None
+
+
+# --------------------------------------------------------------------------- nearby geospatial index
+
+
+def test_geohash_encoder_matches_standard_reference():
+    import nearby_geo
+    assert nearby_geo.encode(42.6, -5.6, 5) == "ezs42"
+
+
+def test_saving_nearby_location_writes_canonical_and_geohash_bucket():
+    store = MemoryStore()
+    out = logic.nearby_location(store, ME, {
+        "action": "save", "latitude": 22.65, "longitude": 88.43, "area": "Kolkata"
+    })
+    row = store.get(f"nearbyLocations/{ME['uid']}")
+    assert out["saved"] is True
+    assert row["geohash"]
+    assert store.get(f"nearbyGeo/{row['geohash']}/{ME['uid']}")["uid"] == ME["uid"]
+    assert logic.nearby_location(store, ME, {"action": "status"}) == {"saved": True, "area": "Kolkata"}
+
+
+def test_moving_location_atomically_removes_old_bucket():
+    store = MemoryStore()
+    logic.nearby_location(store, ME, {"action": "save", "latitude": 22.65, "longitude": 88.43})
+    old = store.get(f"nearbyLocations/{ME['uid']}")["geohash"]
+    logic.nearby_location(store, ME, {"action": "save", "latitude": 26.85, "longitude": 80.95})
+    new = store.get(f"nearbyLocations/{ME['uid']}")["geohash"]
+    assert old != new
+    assert store.get(f"nearbyGeo/{old}/{ME['uid']}") is None
+    assert store.get(f"nearbyGeo/{new}/{ME['uid']}") is not None
+
+
+def test_removing_location_removes_canonical_and_index_rows():
+    store = MemoryStore()
+    logic.nearby_location(store, ME, {"action": "save", "latitude": 22.65, "longitude": 88.43})
+    prefix = store.get(f"nearbyLocations/{ME['uid']}")["geohash"]
+    result = logic.nearby_location(store, ME, {"action": "remove"})
+    assert result["saved"] is False
+    assert store.get(f"nearbyLocations/{ME['uid']}") is None
+    assert store.get(f"nearbyGeo/{prefix}/{ME['uid']}") is None
+
+
+def test_indexed_nearby_search_never_downloads_all_saved_locations():
+    class IndexedOnlyStore(MemoryStore):
+        def get(self, path):
+            if path == "nearbyLocations":
+                raise AssertionError("indexed search must not read the complete location tree")
+            return super().get(path)
+
+    store = IndexedOnlyStore({
+        "nearbyGeoMeta": {"complete": True},
+        "nearbyLocations": {
+            ME["uid"]: {"latitude": 22.65, "longitude": 88.43, "area": "Mine", "consent": True}
+        },
+        "posts": {
+            "post-near": {
+                "uid": OTHER["uid"], "author": "Other", "type": "Buyer",
+                "category": "Electronics", "product": "Phone", "details": "Looking for a phone",
+                "location": "Nearby", "targetPrice": "₹10,000", "created": 10,
+            }
+        },
+    })
+    prefix = logic.nearby_geo.encode(22.65, 88.43)
+    store.set(f"nearbyGeo/{prefix}/{OTHER['uid']}", {
+        "uid": OTHER["uid"], "latitude": 22.651, "longitude": 88.431,
+        "area": "Other area", "consent": True,
+    })
+    result = logic.nearby_search(store, ME, {"radius": 10})
+    assert result["count"] == 1
+    assert result["results"][0]["uid"] == OTHER["uid"]
+    assert result["results"][0]["distanceKm"] < 1
+
+
+def test_nearby_search_uses_legacy_fallback_until_backfill_is_complete():
+    store = MemoryStore({
+        "nearbyLocations": {
+            ME["uid"]: {"latitude": 22.65, "longitude": 88.43, "consent": True},
+            OTHER["uid"]: {"latitude": 22.651, "longitude": 88.431, "area": "Other", "consent": True},
+        },
+        "posts": {
+            "p1": {"uid": OTHER["uid"], "category": "Electronics", "product": "Phone",
+                   "details": "Phone wanted", "created": 1}
+        },
+    })
+    result = logic.nearby_search(store, ME, {"radius": 10})
+    assert result["count"] == 1
+
+
+def test_nearby_backfill_is_resumable_and_marks_complete_only_at_end():
+    store = MemoryStore({
+        "nearbyLocations": {
+            "user0001": {"latitude": 22.65, "longitude": 88.43, "area": "A", "consent": True},
+            "user0002": {"latitude": 26.85, "longitude": 80.95, "area": "B", "consent": True},
+        }
+    })
+    first = logic.admin_rebuild_nearby_index(store, ADMIN, {"limit": 1})
+    assert first["processed"] == 1 and first["done"] is False
+    assert store.get("nearbyGeoMeta/complete") is False
+    second = logic.admin_rebuild_nearby_index(store, ADMIN, {
+        "limit": 1, "cursor": first["nextCursor"]
+    })
+    assert second["processed"] == 1 and second["done"] is True
+    assert store.get("nearbyGeoMeta/complete") is True
+    for uid in ("user0001", "user0002"):
+        row = store.get(f"nearbyLocations/{uid}")
+        assert row["geohash"]
+        assert store.get(f"nearbyGeo/{row['geohash']}/{uid}")["uid"] == uid
+
+
+def test_nearby_backfill_requires_admin():
+    with pytest.raises(Forbidden):
+        logic.admin_rebuild_nearby_index(MemoryStore(), NOT_ADMIN, {})
