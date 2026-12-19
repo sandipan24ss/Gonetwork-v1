@@ -2035,3 +2035,29 @@ def test_location_mutations_pause_during_index_backfill():
         logic.nearby_location(store, ME, {
             "action": "save", "latitude": 22.65, "longitude": 88.43
         })
+
+
+@pytest.mark.parametrize("latitude,longitude,radius", [
+    (84.9, 179.8, 25),
+    (88.5, -179.8, 50),
+    (-88.5, 179.8, 50),
+])
+def test_geohash_covering_prefixes_include_dense_high_latitude_samples(latitude, longitude, radius):
+    import nearby_geo
+    prefixes = set(nearby_geo.covering_prefixes(latitude, longitude, radius))
+    # Points on the radius boundary and around the dateline must not be skipped
+    # by the spatial sampling grid, especially where longitude cells are narrow.
+    lat_delta = radius / 110.574
+    for lat_offset in (-0.9, 0, 0.9):
+        for lon_offset in (-0.9, 0, 0.9):
+            lat = max(-90, min(90, latitude + lat_delta * lat_offset))
+            cos_lat = max(0.01, abs(math.cos(math.radians(latitude))))
+            lon_delta = min(180, radius / (111.320 * cos_lat))
+            lon = ((longitude + lon_delta * lon_offset + 180) % 360) - 180
+            assert nearby_geo.encode(lat, lon) in prefixes
+
+
+def test_geohash_covering_prefixes_rejects_pathological_polar_work():
+    import nearby_geo
+    with pytest.raises(ValueError, match="too large"):
+        nearby_geo.covering_prefixes(90, 0, 100)
