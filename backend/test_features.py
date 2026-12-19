@@ -201,41 +201,45 @@ def test_rejected_dealer_gets_the_rejection_in_their_words():
     assert "not approved" in dealer.publish_blocker(store, "meUid123")
 
 
-def test_verified_flags_answers_for_a_whole_feed_in_one_read():
-    store = MemoryStore(
-        {
-            "dealers": {
-                "a": {"status": "approved", "verified": True},
-                "b": {"status": "pending", "verified": False},
-                "c": {"status": "approved", "verified": False},
-            }
-        }
-    )
-    assert dealer.verified_flags(store, ["a", "b", "c", "d"]) == {"a": True}
-    assert dealer.verified_flags(store, []) == {}
-
-
-def test_verified_flags_uses_the_verified_index_when_available():
-    class IndexedStore(MemoryStore):
+def test_verified_flags_reads_only_the_requested_dealer_records():
+    class CountingStore(MemoryStore):
         def __init__(self):
-            super().__init__()
-            self.query = None
-
-        def matching(self, path, child, value):
-            self.query = (path, child, value)
-            return {
-                "a": {"verified": True, "status": "approved"},
-                "b": {"verified": True, "status": "pending"},
-            }
+            super().__init__({
+                "dealers": {
+                    "a": {"status": "approved", "verified": True},
+                    "b": {"status": "pending", "verified": False},
+                    "c": {"status": "approved", "verified": False},
+                }
+            })
+            self.dealer_reads = []
 
         def get(self, path):
-            if path == "dealers":
+            if path.startswith("dealers/"):
+                self.dealer_reads.append(path)
+            elif path == "dealers":
                 raise AssertionError("the complete dealer table must not be downloaded")
             return super().get(path)
 
-    store = IndexedStore()
-    assert dealer.verified_flags(store, ["a", "b", "c"]) == {"a": True}
-    assert store.query == ("dealers", "verified", True)
+    store = CountingStore()
+    assert dealer.verified_flags(store, ["a", "b", "c", "d", "a"]) == {"a": True}
+    assert store.dealer_reads == ["dealers/a", "dealers/b", "dealers/c", "dealers/d"]
+    assert dealer.verified_flags(store, []) == {}
+
+
+def test_verified_flags_caps_the_number_of_dealer_reads():
+    class CountingStore(MemoryStore):
+        def __init__(self):
+            super().__init__()
+            self.dealer_reads = 0
+
+        def get(self, path):
+            if path.startswith("dealers/"):
+                self.dealer_reads += 1
+            return super().get(path)
+
+    store = CountingStore()
+    assert dealer.verified_flags(store, [f"u{i}" for i in range(250)], limit=200) == {}
+    assert store.dealer_reads == 200
 
 
 # --------------------------------------------------------------------------- images
