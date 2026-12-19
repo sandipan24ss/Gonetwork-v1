@@ -2058,7 +2058,9 @@ def test_geohash_covering_prefixes_include_dense_high_latitude_samples(latitude,
             assert nearby_geo.encode(lat, lon) in prefixes
 
 
-def test_geohash_covering_prefixes_rejects_pathological_polar_work():
+def test_geohash_covering_prefixes_remain_bounded_at_the_pole():
     import nearby_geo
-    with pytest.raises(ValueError, match="too large"):
-        nearby_geo.covering_prefixes(90, 0, 100)
+    prefixes = nearby_geo.covering_prefixes(90, 0, 100)
+    assert 0 < len(prefixes) <= 256
+    # At the pole every longitude is the same physical point, but geohash
+    # buckets still differ by longitude; all returned work remains bounded.
