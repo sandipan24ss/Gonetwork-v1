@@ -595,7 +595,7 @@ class FirebaseStore:
         query = db.reference(path).order_by_key()
         if cursor:
             query = query.start_at(cursor)
-        rows = self._run(lambda: query.limit_to_first(limit + (1 if cursor else 0)).get())
+        rows = self._run(lambda: query.limit_to_first(limit + 1).get())
         rows = rows if isinstance(rows, dict) else {}
         keys = sorted(rows)
         if cursor and keys and keys[0] == cursor:
