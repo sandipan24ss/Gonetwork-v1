@@ -74,30 +74,25 @@ def is_verified(store, user_id):
 
 
 def verified_flags(store, user_ids, limit=200):
-    """{uid: True} for the dealer-verified authors among these ids, in one read.
+    """{uid: True} for verified authors in this bounded set of post owners.
 
-    The feed needs this to draw badges without a read per card.
+    Read only the requested dealer records. An indexed query for verified=True still returns
+    every verified dealer in the database, which grows with the entire marketplace rather than
+    with the feed being rendered.
     """
-    wanted = {u for u in user_ids if isinstance(u, str) and u}
-    if not wanted:
-        return {}
-    if len(wanted) > limit:
-        wanted = set(list(wanted)[:limit])
-    matching = getattr(store, "matching", None)
-    if callable(matching):
-        rows = matching("dealers", "verified", True)
-    else:
-        rows = store.get("dealers")
-    if not isinstance(rows, dict):
-        return {}
-    return {
-        uid: True
-        for uid, row in rows.items()
-        if uid in wanted
-        and isinstance(row, dict)
-        and row.get("verified") is True
-        and row.get("status") == "approved"
-    }
+    wanted = list(dict.fromkeys(
+        uid for uid in user_ids if isinstance(uid, str) and uid
+    ))[:limit]
+    verified = {}
+    for uid in wanted:
+        row = store.get(f"dealers/{uid}")
+        if (
+            isinstance(row, dict)
+            and row.get("verified") is True
+            and row.get("status") == "approved"
+        ):
+            verified[uid] = True
+    return verified
 
 
 def verify_allowed(store, user_id):
