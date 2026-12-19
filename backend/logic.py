@@ -11,6 +11,7 @@ Every function takes (store, user, data): the database door, the checked login
 rate limit -> validate -> check ownership -> write.
 """
 import difflib
+import math
 import re
 import statistics
 from collections import Counter
@@ -294,7 +295,15 @@ def _words(value):
 
 
 def _num(value):
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else None
+    # Database rows can outlive validation changes or be written by older clients.
+    # Reject non-finite floats so NaN/Infinity cannot poison match scores or price summaries.
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value > 0 else None
+    if isinstance(value, float) and math.isfinite(value) and value > 0:
+        return value
+    return None
 
 
 def name_similarity(a, b):
