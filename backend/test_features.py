@@ -2010,11 +2010,13 @@ def test_nearby_backfill_is_resumable_and_marks_complete_only_at_end():
     first = logic.admin_rebuild_nearby_index(store, ADMIN, {"limit": 1})
     assert first["processed"] == 1 and first["done"] is False
     assert store.get("nearbyGeoMeta/complete") is False
+    assert store.get("nearbyGeoMeta/maintenance") is True
     second = logic.admin_rebuild_nearby_index(store, ADMIN, {
         "limit": 1, "cursor": first["nextCursor"]
     })
     assert second["processed"] == 1 and second["done"] is True
     assert store.get("nearbyGeoMeta/complete") is True
+    assert store.get("nearbyGeoMeta/maintenance") is False
     for uid in ("user0001", "user0002"):
         row = store.get(f"nearbyLocations/{uid}")
         assert row["geohash"]
@@ -2024,3 +2026,11 @@ def test_nearby_backfill_is_resumable_and_marks_complete_only_at_end():
 def test_nearby_backfill_requires_admin():
     with pytest.raises(Forbidden):
         logic.admin_rebuild_nearby_index(MemoryStore(), NOT_ADMIN, {})
+
+
+def test_location_mutations_pause_during_index_backfill():
+    store = MemoryStore({"nearbyGeoMeta": {"maintenance": True}})
+    with pytest.raises(ServiceUnavailable):
+        logic.nearby_location(store, ME, {
+            "action": "save", "latitude": 22.65, "longitude": 88.43
+        })
