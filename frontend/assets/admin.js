@@ -122,8 +122,6 @@ el.adminForm?.addEventListener("submit", async (event) => {
 
 async function logout() {
   try {
-    // The backend removes the admin claim and revokes refresh tokens. Sign out locally too:
-    // refreshing the revoked token would fail, and leaving it in Auth would keep stale UI state.
     await api("/admin/logout", {});
     if (auth.currentUser) await signOut(auth);
     toast("Admin access revoked. You are signed out.");
