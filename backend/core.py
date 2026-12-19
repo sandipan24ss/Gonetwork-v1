@@ -281,7 +281,11 @@ def validate_profile(data):
 
 
 def whole(value, label, lo, hi):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value):
+    # Check floats before int(value): NaN and infinity raise ValueError/OverflowError there,
+    # which would turn a malformed request into a server error instead of a clean 400.
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValidationError(f"{label} must be a whole number.")
+    if isinstance(value, float) and (not math.isfinite(value) or not value.is_integer()):
         raise ValidationError(f"{label} must be a whole number.")
     if not lo <= value <= hi:
         raise ValidationError(f"{label} must be between {lo} and {hi}.")
