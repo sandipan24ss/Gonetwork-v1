@@ -83,6 +83,17 @@ def test_inr_format():
     assert core.format_inr(55000) == "₹55,000" and core.format_inr(1234567) == "₹12,34,567" and core.format_inr(7) == "₹7"
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), 1.5, True, "2"])
+def test_whole_rejects_non_finite_and_non_integer_values(bad):
+    with pytest.raises(ValidationError):
+        core.whole(bad, "Limit", 1, 100)
+
+
+@pytest.mark.parametrize("good,expected", [(1, 1), (10.0, 10), (100, 100)])
+def test_whole_accepts_in_range_integers(good, expected):
+    assert core.whole(good, "Limit", 1, 100) == expected
+
+
 def test_text_cleaning():
     assert core.text("a‮b​c\x00d", "X") == "abcd"          # bidi override, zero-width, NUL
     assert core.text("  hi   there ", "X") == "hi there"
