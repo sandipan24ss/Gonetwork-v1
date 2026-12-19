@@ -831,9 +831,9 @@ def test_graph_of_routes_is_additive(monkeypatch, tmp_path):
     assert "/api/post/create" in main.ROUTES  # untouched
     assert "/api/dealer/apply" in main.ROUTES
     assert "/api/admin/stats" in main.ROUTES
-    # 15 original + 16 dealer/admin dashboard + 1 one-off membership-index backfill
-    # (the picture upload is registered separately). /api/images/confirm removed: 33 -> 32.
-    assert len(main.ROUTES) == 15 + 16 + 1 + 2  # two nearby discovery endpoints
+    # 15 original + 16 dealer/admin dashboard + 2 maintenance routes
+    # (group-index + nearby-index); picture upload is registered separately.
+    assert len(main.ROUTES) == 15 + 16 + 2 + 2  # two nearby discovery endpoints
     assert "/api/images/confirm" not in main.ROUTES, "the URL-registration route must be gone"
     paths = {r.path for r in main.app.routes}
     assert "/api/images/upload" in paths
@@ -1388,8 +1388,9 @@ def test_every_admin_route_is_guarded_before_its_handler(monkeypatch):
     # ADMIN_EMAIL / ADMIN_PASSWORD itself. Everything else under the prefix must be admin-only.
     assert "/api/admin/login" not in [p for p in admin_paths if p not in main.PUBLIC_ADMIN_ROUTES]
     guarded_paths = [p for p in admin_paths if p not in main.PUBLIC_ADMIN_ROUTES]
-    # 10 original + /api/admin/rebuild-group-index (login is the 12th and is not guarded here)
-    assert len(guarded_paths) == 11
+    # 10 admin operations + the group-index and nearby-index maintenance routes.
+    # Login is excluded because it is the route used to obtain the admin claim.
+    assert len(guarded_paths) == 12
     for path in guarded_paths:
         out = client.post(path, json={}, headers={"Authorization": "Bearer token"})
         assert out.status_code == 403, f"{path} answered {out.status_code}"
@@ -1911,3 +1912,164 @@ def test_match_numeric_helper_keeps_positive_finite_prices(value):
 @pytest.mark.parametrize("value", [100_000_001, 10**1000])
 def test_match_numeric_helper_rejects_prices_above_validation_limit(value):
     assert logic._num(value) is None
+
+
+# --------------------------------------------------------------------------- nearby geospatial index
+
+
+def test_geohash_encoder_matches_standard_reference():
+    import nearby_geo
+    assert nearby_geo.encode(42.6, -5.6, 5) == "ezs42"
+
+
+def test_saving_nearby_location_writes_canonical_and_geohash_bucket():
+    store = MemoryStore()
+    out = logic.nearby_location(store, ME, {
+        "action": "save", "latitude": 22.65, "longitude": 88.43, "area": "Kolkata"
+    })
+    row = store.get(f"nearbyLocations/{ME['uid']}")
+    assert out["saved"] is True
+    assert row["geohash"]
+    assert store.get(f"nearbyGeo/{row['geohash']}/{ME['uid']}")["uid"] == ME["uid"]
+    assert logic.nearby_location(store, ME, {"action": "status"}) == {"saved": True, "area": "Kolkata"}
+
+
+def test_moving_location_atomically_removes_old_bucket():
+    store = MemoryStore()
+    logic.nearby_location(store, ME, {"action": "save", "latitude": 22.65, "longitude": 88.43})
+    old = store.get(f"nearbyLocations/{ME['uid']}")["geohash"]
+    logic.nearby_location(store, ME, {"action": "save", "latitude": 26.85, "longitude": 80.95})
+    new = store.get(f"nearbyLocations/{ME['uid']}")["geohash"]
+    assert old != new
+    assert store.get(f"nearbyGeo/{old}/{ME['uid']}") is None
+    assert store.get(f"nearbyGeo/{new}/{ME['uid']}") is not None
+
+
+def test_removing_location_removes_canonical_and_index_rows():
+    store = MemoryStore()
+    logic.nearby_location(store, ME, {"action": "save", "latitude": 22.65, "longitude": 88.43})
+    prefix = store.get(f"nearbyLocations/{ME['uid']}")["geohash"]
+    result = logic.nearby_location(store, ME, {"action": "remove"})
+    assert result["saved"] is False
+    assert store.get(f"nearbyLocations/{ME['uid']}") is None
+    assert store.get(f"nearbyGeo/{prefix}/{ME['uid']}") is None
+
+
+def test_indexed_nearby_search_never_downloads_all_saved_locations():
+    class IndexedOnlyStore(MemoryStore):
+        def get(self, path):
+            if path == "nearbyLocations":
+                raise AssertionError("indexed search must not read the complete location tree")
+            return super().get(path)
+
+    store = IndexedOnlyStore({
+        "nearbyGeoMeta": {"complete": True},
+        "nearbyLocations": {
+            ME["uid"]: {"latitude": 22.65, "longitude": 88.43, "area": "Mine", "consent": True}
+        },
+        "posts": {
+            "post-near": {
+                "uid": OTHER["uid"], "author": "Other", "type": "Buyer",
+                "category": "Electronics", "product": "Phone", "details": "Looking for a phone",
+                "location": "Nearby", "targetPrice": "₹10,000", "created": 10,
+            }
+        },
+    })
+    prefix = logic.nearby_geo.encode(22.65, 88.43)
+    store.set(f"nearbyGeo/{prefix}/{OTHER['uid']}", {
+        "uid": OTHER["uid"], "latitude": 22.651, "longitude": 88.431,
+        "area": "Other area", "consent": True,
+    })
+    result = logic.nearby_search(store, ME, {"radius": 10})
+    assert result["count"] == 1
+    assert result["results"][0]["uid"] == OTHER["uid"]
+    assert result["results"][0]["distanceKm"] < 1
+
+
+def test_nearby_search_uses_legacy_fallback_until_backfill_is_complete():
+    store = MemoryStore({
+        "nearbyLocations": {
+            ME["uid"]: {"latitude": 22.65, "longitude": 88.43, "consent": True},
+            OTHER["uid"]: {"latitude": 22.651, "longitude": 88.431, "area": "Other", "consent": True},
+        },
+        "posts": {
+            "p1": {"uid": OTHER["uid"], "category": "Electronics", "product": "Phone",
+                   "details": "Phone wanted", "created": 1}
+        },
+    })
+    result = logic.nearby_search(store, ME, {"radius": 10})
+    assert result["count"] == 1
+
+
+def test_nearby_backfill_is_resumable_and_marks_complete_only_at_end():
+    store = MemoryStore({
+        "nearbyLocations": {
+            "user0001": {"latitude": 22.65, "longitude": 88.43, "area": "A", "consent": True},
+            "user0002": {"latitude": 26.85, "longitude": 80.95, "area": "B", "consent": True},
+        }
+    })
+    first = logic.admin_rebuild_nearby_index(store, ADMIN, {"limit": 1})
+    assert first["processed"] == 1 and first["done"] is False
+    assert store.get("nearbyGeoMeta/complete") is False
+    assert store.get("nearbyGeoMeta/maintenance") is True
+    second = logic.admin_rebuild_nearby_index(store, ADMIN, {
+        "limit": 1, "cursor": first["nextCursor"]
+    })
+    assert second["processed"] == 1 and second["done"] is True
+    assert store.get("nearbyGeoMeta/complete") is True
+    assert store.get("nearbyGeoMeta/maintenance") is False
+    for uid in ("user0001", "user0002"):
+        row = store.get(f"nearbyLocations/{uid}")
+        assert row["geohash"]
+        assert store.get(f"nearbyGeo/{row['geohash']}/{uid}")["uid"] == uid
+
+
+def test_nearby_backfill_requires_admin():
+    with pytest.raises(Forbidden):
+        logic.admin_rebuild_nearby_index(MemoryStore(), NOT_ADMIN, {})
+
+
+def test_location_mutations_pause_during_index_backfill():
+    store = MemoryStore({"nearbyGeoMeta": {"maintenance": True}})
+    with pytest.raises(ServiceUnavailable):
+        logic.nearby_location(store, ME, {
+            "action": "save", "latitude": 22.65, "longitude": 88.43
+        })
+
+
+@pytest.mark.parametrize("latitude,longitude,radius", [
+    (84.9, 179.8, 25),
+    (88.5, -179.8, 50),
+    (-88.5, 179.8, 50),
+])
+def test_geohash_covering_prefixes_include_dense_high_latitude_samples(latitude, longitude, radius):
+    import math
+    import nearby_geo
+    prefixes = set(nearby_geo.covering_prefixes(latitude, longitude, radius))
+    # Points on the radius boundary and around the dateline must not be skipped
+    # by the spatial sampling grid, especially where longitude cells are narrow.
+    lat_delta = radius / 110.574
+    for lat_offset in (-0.9, 0, 0.9):
+        for lon_offset in (-0.9, 0, 0.9):
+            lat = max(-90, min(90, latitude + lat_delta * lat_offset))
+            cos_lat = max(0.01, abs(math.cos(math.radians(latitude))))
+            lon_delta = min(180, radius / (111.320 * cos_lat))
+            lon = ((longitude + lon_delta * lon_offset + 180) % 360) - 180
+            assert nearby_geo.encode(lat, lon) in prefixes
+
+
+def test_geohash_covering_prefixes_remain_bounded_at_the_pole():
+    import nearby_geo
+    prefixes = nearby_geo.covering_prefixes(90, 0, 100)
+    assert 0 < len(prefixes) <= 256
+    # At the pole every longitude is the same physical point, but geohash
+    # buckets still differ by longitude; all returned work remains bounded.
+
+
+def test_geohash_covering_prefixes_include_all_longitudes_when_radius_reaches_pole():
+    import nearby_geo
+    prefixes = set(nearby_geo.covering_prefixes(89.9, 0, 100))
+    # The search circle reaches the North Pole, so a point just below it can
+    # be nearby regardless of longitude. Opposite-longitude buckets matter.
+    assert nearby_geo.encode(89.5, 179.9) in prefixes
+    assert nearby_geo.encode(89.5, -179.9) in prefixes
