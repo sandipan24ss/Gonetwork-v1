@@ -300,8 +300,8 @@ def _num(value):
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
-        return value if value > 0 else None
-    if isinstance(value, float) and math.isfinite(value) and value > 0:
+        return value if 0 < value <= 100_000_000 else None
+    if isinstance(value, float) and math.isfinite(value) and 0 < value <= 100_000_000:
         return value
     return None
 
