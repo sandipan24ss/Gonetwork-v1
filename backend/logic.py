@@ -564,6 +564,20 @@ def send_group_message(store, user, data):
 # --------------------------------------------------------------------------- nearby discovery
 
 
+import nearby_geo
+
+def _nearby_index_row(uid, row):
+    """The bucket row contains only the fields required for exact server-side filtering."""
+    return {
+        "uid": uid,
+        "latitude": row["latitude"],
+        "longitude": row["longitude"],
+        "area": str(row.get("area") or "Nearby area")[:80],
+        "consent": row.get("consent") is not False,
+        "updated": row.get("updated", 0),
+    }
+
+
 def nearby_location(store, user, data):
     """Read, save or remove the signed-in user's explicitly opted-in approximate location."""
     data = core.require_dict(data)
@@ -576,21 +590,37 @@ def nearby_location(store, user, data):
         return {"saved": True, "area": row.get("area", "")}
     _begin(store, user, "nearby")
     if action == "remove":
-        store.delete(f"nearbyLocations/{uid}")
+        old = store.get(f"nearbyLocations/{uid}")
+        updates = {f"nearbyLocations/{uid}": None}
+        if isinstance(old, dict):
+            prefix = old.get("geohash") or nearby_geo.encode(
+                float(old.get("latitude", 0)), float(old.get("longitude", 0)))
+            updates[f"nearbyGeo/{prefix}/{uid}"] = None
+        store.update(updates)
         return {"ok": True, "saved": False}
     if action != "save":
         raise ValidationError("Choose a valid location action.")
     lat, lon = data.get("latitude"), data.get("longitude")
-    if isinstance(lat, bool) or not isinstance(lat, (int, float)) or not -90 <= lat <= 90:
+    if isinstance(lat, bool) or not isinstance(lat, (int, float)) or not math.isfinite(float(lat)) or not -90 <= lat <= 90:
         raise ValidationError("Your location could not be verified.")
-    if isinstance(lon, bool) or not isinstance(lon, (int, float)) or not -180 <= lon <= 180:
+    if isinstance(lon, bool) or not isinstance(lon, (int, float)) or not math.isfinite(float(lon)) or not -180 <= lon <= 180:
         raise ValidationError("Your location could not be verified.")
     area = core.text(data.get("area"), "Area", min_len=2, max_len=80, required=False) or "Nearby area"
     # Store rounded coordinates (~100 m granularity); raw GPS values are discarded immediately.
-    # Coordinates are used only server-side and are never returned by status or search.
+    # Coordinates remain server-side and are never returned by status or search.
     row = {"latitude": round(float(lat), 3), "longitude": round(float(lon), 3),
            "area": area, "updated": core.now_ms(), "consent": True}
-    store.set(f"nearbyLocations/{uid}", row)
+    row["geohash"] = nearby_geo.encode(row["latitude"], row["longitude"])
+    old = store.get(f"nearbyLocations/{uid}")
+    updates = {f"nearbyLocations/{uid}": row,
+               f"nearbyGeo/{row['geohash']}/{uid}": _nearby_index_row(uid, row)}
+    if isinstance(old, dict):
+        old_prefix = old.get("geohash")
+        if not old_prefix:
+            old_prefix = nearby_geo.encode(float(old.get("latitude", 0)), float(old.get("longitude", 0)))
+        if old_prefix != row["geohash"]:
+            updates[f"nearbyGeo/{old_prefix}/{uid}"] = None
+    store.update(updates)
     return {"ok": True, "saved": True, "area": area}
 
 
@@ -602,8 +632,30 @@ def _distance_km(a_lat, a_lon, b_lat, b_lon):
     return 6371.0 * 2 * asin(min(1.0, sqrt(value)))
 
 
+def _nearby_location_candidates(store, mine, radius):
+    """Use bounded geohash bucket reads after migration; retain legacy fallback until then."""
+    if store.get("nearbyGeoMeta/complete") is True:
+        candidates = {}
+        try:
+            prefixes = nearby_geo.covering_prefixes(
+                float(mine["latitude"]), float(mine["longitude"]), radius)
+        except ValueError as exc:
+            raise ValidationError(str(exc))
+        for prefix in prefixes:
+            bucket = store.get(f"nearbyGeo/{prefix}")
+            if not isinstance(bucket, dict):
+                continue
+            for uid, row in bucket.items():
+                if uid not in candidates and isinstance(row, dict):
+                    candidates[uid] = row
+        return candidates
+    # During the one-time backfill, retain exact old behaviour so nobody is omitted.
+    legacy = store.get("nearbyLocations")
+    return legacy if isinstance(legacy, dict) else {}
+
+
 def nearby_search(store, user, data):
-    """Find nearby opted-in users, then return only their matching posts."""
+    """Find nearby opted-in users using geohash buckets, then exact distance filtering."""
     data = core.require_dict(data)
     _begin(store, user, "nearby")
     mine = store.get(f"nearbyLocations/{user['uid']}")
@@ -616,9 +668,7 @@ def nearby_search(store, user, data):
     radius = core.whole(data.get("radius", 50), "Distance", 1, 100)
     if radius not in (10, 25, 50, 69, 100):
         raise ValidationError("Choose 10, 25, 50, 69 or 100 km.")
-    locations = store.get("nearbyLocations")
-    if not isinstance(locations, dict):
-        return {"results": [], "count": 0}
+    locations = _nearby_location_candidates(store, mine, radius)
     nearby = {}
     for uid, row in locations.items():
         if uid == user["uid"] or not isinstance(row, dict) or row.get("consent") is False:
@@ -632,6 +682,7 @@ def nearby_search(store, user, data):
             nearby[uid] = (distance, str(row.get("area") or "Nearby area")[:80])
     if not nearby:
         return {"results": [], "count": 0}
+    # Post reads remain bounded; only opted-in nearby authors can be returned.
     rows = store.recent("posts", 500)
     results = []
     query = product.casefold()
@@ -656,3 +707,47 @@ def nearby_search(store, user, data):
         })
     results.sort(key=lambda item: (item["distanceKm"], -(item["created"] or 0)))
     return {"results": results[:60], "count": min(len(results), 60)}
+
+
+def admin_rebuild_nearby_index(store, user, data):
+    """Admin-only resumable backfill; call again with nextCursor until done is true."""
+    dealer.require_admin(user)
+    data = core.require_dict(data)
+    limit = core.whole(data.get("limit", 200), "Batch size", 1, 500)
+    cursor = data.get("cursor")
+    if cursor is not None:
+        cursor = core.uid(cursor, "Cursor")
+    if not cursor:
+        store.set("nearbyGeoMeta/complete", False)
+    pager = getattr(store, "keys_page", None)
+    if callable(pager):
+        page = pager("nearbyLocations", cursor=cursor, limit=limit)
+        keys, has_more = page["keys"], page["has_more"]
+    else:
+        # Test-store fallback only; production FirebaseStore always uses bounded key pagination.
+        rows = store.get("nearbyLocations")
+        all_keys = sorted(rows) if isinstance(rows, dict) else []
+        keys = [key for key in all_keys if not cursor or key > cursor][:limit]
+        has_more = bool(keys and all_keys and keys[-1] != all_keys[-1])
+    updates = {}
+    for uid in keys:
+        row = store.get(f"nearbyLocations/{uid}")
+        if not isinstance(row, dict) or row.get("consent") is False:
+            continue
+        try:
+            prefix = nearby_geo.encode(float(row["latitude"]), float(row["longitude"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        # Keep canonical row compatible with both old and new readers.
+        updates[f"nearbyLocations/{uid}/geohash"] = prefix
+        updates[f"nearbyGeo/{prefix}/{uid}"] = _nearby_index_row(uid, row)
+    if updates:
+        store.update(updates)
+    next_cursor = keys[-1] if keys else cursor
+    done = not has_more
+    store.update({
+        "nearbyGeoMeta/lastKey": next_cursor or "",
+        "nearbyGeoMeta/complete": bool(done),
+    })
+    return {"processed": len(keys), "nextCursor": None if done else next_cursor,
+            "done": done, "indexed": len(updates) // 2}
