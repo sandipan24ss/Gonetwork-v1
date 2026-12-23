@@ -758,7 +758,7 @@ a:focus-visible {
   .bottom-nav .nav-label {
     font-size: var(--text-xs);
   }
-  body {
+  body:has(.bottom-nav) {
     padding-left: 92px; /* clear the rail */
   }
   .toast {
