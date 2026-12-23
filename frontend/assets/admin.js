@@ -35,6 +35,8 @@ const el = {
   users: $("users"),
   statusFilter: $("statusFilter"),
   whoAmI: $("whoAmI"),
+  nearbyMigrationButton: $("rebuildNearbyIndex"),
+  nearbyMigrationStatus: $("nearbyMigrationStatus"),
 };
 
 let unlocking = false;
@@ -135,6 +137,64 @@ async function logout() {
 $("lock")?.addEventListener("click", logout);
 
 $("refresh")?.addEventListener("click", () => loadAll());
+
+let nearbyMigrationRunning = false;
+el.nearbyMigrationButton?.addEventListener("click", async () => {
+  if (nearbyMigrationRunning) return;
+  const sure = await confirmDialog({
+    title: "Build the nearby location index?",
+    body: "This scans saved location records in batches. Nearby location save/remove actions are temporarily paused during the migration. The process can be continued if interrupted.",
+    confirmLabel: "Start migration",
+    danger: false,
+  });
+  if (!sure) return;
+
+  nearbyMigrationRunning = true;
+  el.nearbyMigrationButton.disabled = true;
+  el.nearbyMigrationButton.textContent = "Building index…";
+  el.nearbyMigrationStatus.textContent = "Starting the geospatial index migration…";
+  let processed = 0;
+  let indexed = 0;
+  let cursor = null;
+  let done = false;
+  let batches = 0;
+  try {
+    /* Keep each browser run bounded. If more records remain, the next click resumes from
+       the server-side cursor saved by the migration endpoint. */
+    while (!done && batches < 20) {
+      const body = { limit: 200 };
+      if (cursor) body.cursor = cursor;
+      const result = await api("/admin/rebuild-nearby-index", body, { timeoutMs: 30000 });
+      processed += Number(result.processed) || 0;
+      indexed += Number(result.indexed) || 0;
+      cursor = result.nextCursor || null;
+      done = result.done === true;
+      batches += 1;
+      el.nearbyMigrationStatus.textContent = done
+        ? `Migration complete. Scanned ${processed} records and indexed ${indexed} opted-in locations. Nearby searches can now use the geospatial index.`
+        : `Migration running: scanned ${processed} records and indexed ${indexed} opted-in locations. ${batches} batches completed; continue if prompted.`;
+    }
+    if (done) {
+      el.nearbyMigrationButton.textContent = "Index migration complete";
+      el.nearbyMigrationButton.disabled = true;
+      toast("Nearby geospatial index migration completed.");
+    } else {
+      el.nearbyMigrationButton.disabled = false;
+      el.nearbyMigrationButton.textContent = "Continue index migration";
+      toast("Migration paused safely. Continue from this dashboard when ready.");
+    }
+  } catch (error) {
+    el.nearbyMigrationButton.disabled = false;
+    el.nearbyMigrationButton.textContent = "Continue index migration";
+    el.nearbyMigrationStatus.textContent =
+      "Migration did not finish: " + (error.message || "please try again") +
+      " The server saves progress so you can safely continue.";
+    toast("Migration paused. You can continue after checking the error.", "error");
+  } finally {
+    nearbyMigrationRunning = false;
+  }
+});
+
 el.statusFilter?.addEventListener("change", () => loadApplications());
 
 /* ---------- dashboard ---------- */
