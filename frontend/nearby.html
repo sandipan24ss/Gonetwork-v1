@@ -24,7 +24,7 @@
         <label for="areaInput">Your area</label>
         <input id="areaInput" type="text" maxlength="80" placeholder="e.g. Malbazar, Jalpaiguri" autocomplete="address-level2">
       </div>
-      <div class="nearby-actions"><button class="nearby-primary" id="enableLocation" type="button">⌖ Save location</button><button class="nearby-secondary" id="removeLocation" type="button" hidden>Delete saved location</button></div>
+      <div class="nearby-actions"><button class="nearby-primary" id="enableLocation" type="button">⌖ Save / update location</button><button class="nearby-secondary" id="toggleNearby" type="button" hidden>Pause nearby</button><button class="nearby-secondary" id="removeLocation" type="button" hidden>Delete saved location</button></div>
     </div>
     <p class="nearby-error" id="locationError" role="alert"></p>
     <div class="nearby-search-controls">
@@ -33,7 +33,7 @@
         <input id="productInput" type="search" minlength="2" maxlength="80" placeholder="e.g. used car, cement, smartphone" required>
         <div class="nearby-fields">
           <div><label for="categoryInput">Category</label><select id="categoryInput"><option value="">All categories</option><option>Electronics</option><option>Mobile Phones & Accessories</option><option>Computers & Accessories</option><option>Cars & Car Accessories</option><option>Bikes & Bike Accessories</option><option>Home Appliances</option><option>Furniture</option><option>Construction Materials</option><option>Clothing</option><option>Agriculture</option><option>Other</option></select></div>
-          <div><label for="radiusInput">Within distance</label><select id="radiusInput"><option value="10">10 km</option><option value="25">25 km</option><option value="50" selected>50 km</option><option value="100">100 km</option></select></div>
+          <div><label for="radiusInput">Within distance</label><select id="radiusInput"><option value="5">5 km</option><option value="10">10 km</option><option value="25">25 km</option><option value="50" selected>50 km</option><option value="100">100 km</option></select></div>
         </div>
         <button class="nearby-primary nearby-search-button" id="searchNearby" type="submit">Search nearby</button>
       </form>

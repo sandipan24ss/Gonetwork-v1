@@ -1837,7 +1837,8 @@ def test_nearby_location_requires_valid_coordinates_and_explicit_save():
     assert row["latitude"] == 26.85 and row["longitude"] == 88.73
     assert row["area"] == "Nearby area" and row["consent"] is True
     status = logic.nearby_location(store, ME, {"action": "status"})
-    assert status == {"saved": True, "area": "Nearby area"}
+    assert status["saved"] is True and status["area"] == "Nearby area"
+    assert status["active"] is True and status["updated"] > 0
     assert "latitude" not in status and "longitude" not in status
 
 
@@ -1847,6 +1848,30 @@ def test_nearby_location_can_be_removed():
     }}})
     assert logic.nearby_location(store, ME, {"action": "remove"}) == {"ok": True, "saved": False}
     assert store.get("nearbyLocations/meUid123") is None
+
+
+def test_nearby_location_can_pause_and_resume_discovery_without_deleting_saved_location():
+    store = MemoryStore()
+    logic.nearby_location(store, ME, {
+        "action": "save", "latitude": 26.85, "longitude": 88.73, "area": "Malbazar"
+    })
+    row = store.get(f"nearbyLocations/{ME['uid']}")
+    prefix = row["geohash"]
+    assert store.get(f"nearbyGeo/{prefix}/{ME['uid']}") is not None
+
+    paused = logic.nearby_location(store, ME, {"action": "pause"})
+    assert paused["saved"] is True and paused["active"] is False
+    assert store.get(f"nearbyLocations/{ME['uid']}")["consent"] is False
+    assert store.get(f"nearbyGeo/{prefix}/{ME['uid']}") is None
+    status = logic.nearby_location(store, ME, {"action": "status"})
+    assert status["saved"] is True and status["active"] is False
+    with pytest.raises(ValidationError, match="paused"):
+        logic.nearby_search(store, ME, {"product": "phone", "radius": 50})
+
+    resumed = logic.nearby_location(store, ME, {"action": "resume"})
+    assert resumed["saved"] is True and resumed["active"] is True
+    assert store.get(f"nearbyLocations/{ME['uid']}")["consent"] is True
+    assert store.get(f"nearbyGeo/{prefix}/{ME['uid']}")["consent"] is True
 
 
 def test_nearby_search_filters_by_coordinates_and_post_content_without_leaking_coordinates():
@@ -1931,7 +1956,9 @@ def test_saving_nearby_location_writes_canonical_and_geohash_bucket():
     assert out["saved"] is True
     assert row["geohash"]
     assert store.get(f"nearbyGeo/{row['geohash']}/{ME['uid']}")["uid"] == ME["uid"]
-    assert logic.nearby_location(store, ME, {"action": "status"}) == {"saved": True, "area": "Kolkata"}
+    status = logic.nearby_location(store, ME, {"action": "status"})
+    assert status["saved"] is True and status["area"] == "Kolkata"
+    assert status["active"] is True and status["updated"] > 0
 
 
 def test_moving_location_atomically_removes_old_bucket():

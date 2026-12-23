@@ -600,10 +600,29 @@ def nearby_location(store, user, data):
         row = store.get(f"nearbyLocations/{uid}")
         if not isinstance(row, dict):
             return {"saved": False}
-        return {"saved": True, "area": row.get("area", "")}
+        return {"saved": True, "active": row.get("consent") is not False,
+                "area": row.get("area", ""), "updated": row.get("updated", 0)}
     _begin(store, user, "nearby")
     if store.get("nearbyGeoMeta/maintenance") is True:
         raise core.ServiceUnavailable("Nearby location updates are temporarily paused for index maintenance.")
+    if action in ("pause", "resume"):
+        old = store.get(f"nearbyLocations/{uid}")
+        if not isinstance(old, dict):
+            raise ValidationError("Save your location before changing nearby discovery.")
+        prefix = _nearby_prefix(old)
+        active = action == "resume"
+        updates = {
+            f"nearbyLocations/{uid}/consent": active,
+            f"nearbyLocations/{uid}/updated": core.now_ms(),
+        }
+        if prefix:
+            updates[f"nearbyGeo/{prefix}/{uid}"] = (
+                _nearby_index_row(uid, {**old, "consent": active,
+                                        "updated": core.now_ms()}) if active else None
+            )
+        store.update(updates)
+        return {"ok": True, "saved": True, "active": active,
+                "area": old.get("area", "")}
     if action == "remove":
         old = store.get(f"nearbyLocations/{uid}")
         updates = {f"nearbyLocations/{uid}": None}
@@ -674,13 +693,15 @@ def nearby_search(store, user, data):
     mine = store.get(f"nearbyLocations/{user['uid']}")
     if not isinstance(mine, dict):
         raise ValidationError("Save your location first to search nearby.")
+    if mine.get("consent") is False:
+        raise ValidationError("Nearby discovery is paused. Resume it in location settings to search.")
     product = core.text(data.get("product"), "Product", min_len=2, max_len=80, required=False)
     category = core.text(data.get("category"), "Category", max_len=60, required=False)
     if category and category not in core.CATEGORIES:
         raise ValidationError("Choose a valid category.")
     radius = core.whole(data.get("radius", 50), "Distance", 1, 100)
-    if radius not in (10, 25, 50, 69, 100):
-        raise ValidationError("Choose 10, 25, 50, 69 or 100 km.")
+    if radius not in (5, 10, 25, 50, 100):
+        raise ValidationError("Choose 5, 10, 25, 50 or 100 km.")
     locations = _nearby_location_candidates(store, mine, radius)
     nearby = {}
     for uid, row in locations.items():

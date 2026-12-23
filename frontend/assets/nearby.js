@@ -8,6 +8,7 @@ const searchError = byId("searchError");
 const results = byId("nearbyResults");
 const toastNode = byId("nearbyToast");
 let savedLocation = false;
+let nearbyActive = false;
 let toastTimer;
 
 function toast(message) {
@@ -27,16 +28,22 @@ async function refreshLocation() {
   try {
     const status = await api("/nearby/location", { action: "status" });
     savedLocation = !!status.saved;
+    nearbyActive = savedLocation && status.active !== false;
     if (status.saved) {
       areaInput.value = status.area || "";
-      locationStatus.textContent = "Location saved · " + (status.area || "Approximate area") + " · Nearby search is ready.";
+      locationStatus.textContent = nearbyActive
+        ? "Nearby discovery is on · " + (status.area || "Approximate area") + ". Your precise coordinates stay private."
+        : "Location saved, but nearby discovery is paused. Resume it whenever you want to appear in nearby search.";
       byId("removeLocation").hidden = false;
+      byId("toggleNearby").hidden = false;
+      byId("toggleNearby").textContent = nearbyActive ? "Pause nearby" : "Resume nearby";
     } else {
       areaInput.value = "";
-      locationStatus.textContent = "Save your location to unlock nearby search and help nearby people discover your posts.";
+      locationStatus.textContent = "Save your location to unlock nearby search. Your precise coordinates are never shown publicly.";
       byId("removeLocation").hidden = true;
+      byId("toggleNearby").hidden = true;
     }
-    byId("searchNearby").disabled = !savedLocation;
+    byId("searchNearby").disabled = !nearbyActive;
   } catch (error) {
     savedLocation = false;
     byId("searchNearby").disabled = true;
@@ -79,6 +86,26 @@ byId("enableLocation").addEventListener("click", () => {
     button.disabled = false;
     button.innerHTML = '<span aria-hidden="true">⌖</span> Save my location';
   }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 });
+});
+
+byId("toggleNearby").addEventListener("click", async () => {
+  const button = byId("toggleNearby");
+  const action = nearbyActive ? "pause" : "resume";
+  button.disabled = true;
+  locationError.textContent = "";
+  try {
+    await api("/nearby/location", { action });
+    await refreshLocation();
+    toast(action === "pause" ? "Nearby discovery paused. You are hidden from new nearby searches." : "Nearby discovery resumed.");
+    if (action === "pause") {
+      results.innerHTML = '<div class="nearby-empty">Nearby discovery is paused. Resume it to search for local matches.</div>';
+      byId("resultCount").textContent = "";
+    }
+  } catch (error) {
+    locationError.textContent = error.message || "Could not update nearby discovery.";
+  } finally {
+    button.disabled = false;
+  }
 });
 
 byId("removeLocation").addEventListener("click", async () => {
@@ -155,6 +182,7 @@ watchAuth(async (current) => {
     byId("enableLocation").disabled = true;
     byId("searchNearby").disabled = true;
     byId("removeLocation").hidden = true;
+    byId("toggleNearby").hidden = true;
     return;
   }
   byId("enableLocation").disabled = false;
