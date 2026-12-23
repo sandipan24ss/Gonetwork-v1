@@ -1016,12 +1016,12 @@ footer {
   .wrap { padding-inline: 22px; }
   .hero { min-height: 86svh; }
   .hero-body { padding-top: 34px; padding-bottom: 72px; }
-  .hero h1 { font-size: clamp(42px, 11vw, 58px); line-height: 1.04; }
-  .hero p.lead { max-width: 38rem; font-size: 16px; line-height: 1.65; }
+  .hero h1 { font-size: var(--text-2xl); line-height: var(--leading-tight); }
+  .hero p.lead { max-width: 38rem; font-size: 16px; line-height: var(--leading-loose); }
   .closing { padding: 76px 0 64px; }
-  .closing .motto { line-height: 1.8; }
+  .closing .motto { line-height: var(--leading-loose); }
   .orbits { max-width: 300px; }
-  .dlist li { font-size: clamp(25px, 7vw, 34px); }
+  .dlist li { font-size: var(--text-xl); }
   .dlist li span { display: block; margin: 2px 0 12px; font-size: 14px; }
 }
 /* Chrome Desktop site can use a desktop layout viewport on a physically narrow phone. */
@@ -1035,8 +1035,8 @@ footer {
   .btn { justify-content: center; }
   .hero { min-height: 86svh; }
   .hero-body { padding-top: 34px; padding-bottom: 72px; }
-  .hero h1 { font-size: clamp(42px, 11vw, 58px); line-height: 1.04; }
-  .hero p.lead { font-size: 16px; line-height: 1.65; }
+  .hero h1 { font-size: var(--text-2xl); line-height: var(--leading-tight); }
+  .hero p.lead { font-size: 16px; line-height: var(--leading-loose); }
   .closing { padding: 76px 0 64px; }
   .dlist li { color: rgba(245, 249, 255, 0.78); }
   .dlist li span { display: block; margin: 2px 0 12px; color: rgba(245, 249, 255, 0.72); }
