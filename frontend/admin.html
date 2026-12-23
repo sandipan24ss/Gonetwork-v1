@@ -88,6 +88,15 @@
 
     <div class="admin-grid" id="stats" aria-live="polite"></div>
 
+    <section class="post-form" aria-labelledby="nearbyMigrationTitle" style="margin:20px 0">
+      <h2 id="nearbyMigrationTitle">Nearby location index</h2>
+      <p class="tracker-note">Build the private geospatial search index from saved, opted-in locations. Run this after deploying the backend and database rules. The process is resumable and does not expose users' coordinates.</p>
+      <div class="uploader-row">
+        <button type="button" class="dealer-cta" id="rebuildNearbyIndex">Start / continue index migration</button>
+      </div>
+      <p id="nearbyMigrationStatus" class="feed-note" role="status" aria-live="polite">Migration has not been started from this dashboard.</p>
+    </section>
+
     <h2>Dealer applications</h2>
     <div class="uploader-row" role="group" aria-label="Filter applications by status">
       <label for="statusFilter" class="sr-only">Application status</label>
