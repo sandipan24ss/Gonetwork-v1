@@ -86,7 +86,7 @@ const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   size();
   if (!reduce)
     (function loop() {
-      if (!document.documentElement.classList.contains("motion-off")) draw();
+      draw();
       requestAnimationFrame(loop);
     })();
 })();
@@ -207,12 +207,7 @@ onTabResumed(() => {
     asking.catch((e) => report("landing: could not refresh the login token", e));
 });
 
-/* Pause / play animation (WCAG 2.2.2) */
-document.getElementById("motionBtn").addEventListener("click", (e) => {
-  const off = document.documentElement.classList.toggle("motion-off");
-  e.currentTarget.setAttribute("aria-pressed", off);
-  e.currentTarget.textContent = off ? "Play animation" : "Pause animation";
-});
+/* Decorative animation; reduced-motion preferences remain respected. */
 
 /* Orbit labels sit on top of each ring */
 (function () {
