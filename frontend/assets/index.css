@@ -1017,12 +1017,12 @@ footer {
   .hero { min-height: 86svh; }
   .hero-body { padding-top: 34px; padding-bottom: 72px; }
   .hero h1 { font-size: var(--text-2xl); line-height: var(--leading-tight); }
-  .hero p.lead { max-width: 38rem; font-size: 16px; line-height: var(--leading-loose); }
+  .hero p.lead { max-width: 38rem; font-size: var(--text-input); line-height: var(--leading-loose); }
   .closing { padding: 76px 0 64px; }
   .closing .motto { line-height: var(--leading-loose); }
   .orbits { max-width: 300px; }
   .dlist li { font-size: var(--text-xl); }
-  .dlist li span { display: block; margin: 2px 0 12px; font-size: 14px; }
+  .dlist li span { display: block; margin: 2px 0 12px; font-size: var(--text-sm); }
 }
 /* Chrome Desktop site can use a desktop layout viewport on a physically narrow phone. */
 @media (max-device-width: 600px) {
@@ -1036,7 +1036,7 @@ footer {
   .hero { min-height: 86svh; }
   .hero-body { padding-top: 34px; padding-bottom: 72px; }
   .hero h1 { font-size: var(--text-2xl); line-height: var(--leading-tight); }
-  .hero p.lead { font-size: 16px; line-height: var(--leading-loose); }
+  .hero p.lead { font-size: var(--text-input); line-height: var(--leading-loose); }
   .closing { padding: 76px 0 64px; }
   .dlist li { color: rgba(245, 249, 255, 0.78); }
   .dlist li span { display: block; margin: 2px 0 12px; color: rgba(245, 249, 255, 0.72); }
