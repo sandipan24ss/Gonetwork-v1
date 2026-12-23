@@ -1041,3 +1041,157 @@ footer {
   .dlist li { color: rgba(245, 249, 255, 0.78); }
   .dlist li span { display: block; margin: 2px 0 12px; color: rgba(245, 249, 255, 0.72); }
 }
+
+
+/* ---------- FLUID LANDING LAYOUT + REAL FOOTER ---------- */
+/* The same proportional content width is used from phones to wide desktop screens. */
+.wrap {
+  width: 90vw;
+  max-width: 92rem;
+  margin-inline: auto;
+  padding-inline: 0;
+}
+.hero > .wrap {
+  width: 90vw;
+}
+.split {
+  display: block;
+}
+.split > div {
+  width: 100%;
+  max-width: none;
+}
+.split h2,
+.split .body {
+  max-width: 78vw;
+}
+section {
+  padding-block: clamp(5vh, 8vh, 10vh);
+}
+.timeline {
+  gap: clamp(1.25rem, 2.8vw, 3.5rem);
+}
+.orbit-wrap {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(3vw, 6vw, 8vw);
+}
+.orbit-wrap > * {
+  min-width: 0;
+}
+.closing {
+  padding-block: clamp(8vh, 12vh, 16vh);
+}
+.site-footer {
+  width: 100%;
+  padding: 3vh 5vw;
+  color: rgba(245, 249, 255, 0.82);
+  text-align: left;
+}
+.footer-inner {
+  width: 90vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2vw;
+  flex-wrap: wrap;
+}
+.site-footer p {
+  margin: 0;
+  max-width: 100%;
+}
+.site-footer .motto {
+  color: rgba(245, 249, 255, 0.82);
+  font-size: clamp(.78rem, 1vw, 1rem);
+  letter-spacing: .035em;
+}
+.site-footer .motto b {
+  color: var(--surface);
+}
+@media (max-width: 56.25rem) {
+  .orbit-wrap {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5vh;
+  }
+  .orbits {
+    width: min(72vw, 24rem);
+  }
+  .split h2,
+  .split .body {
+    max-width: 100%;
+  }
+}
+@media (max-width: 32.5rem) {
+  .wrap,
+  .hero > .wrap,
+  .footer-inner {
+    width: 90vw;
+  }
+  .hero {
+    min-height: 88svh;
+  }
+  .hero-body {
+    padding-block: 5vh 10vh;
+  }
+  .hero h1 {
+    font-size: clamp(2.1rem, 10vw, 3.4rem);
+  }
+  .btns {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .btn {
+    justify-content: center;
+  }
+  .timeline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1vh;
+  }
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.5vh;
+  }
+}
+@media (max-device-width: 37.5rem) {
+  /* Chrome Desktop-site mode on a narrow physical phone. */
+  .wrap,
+  .hero > .wrap,
+  .footer-inner {
+    width: 90vw;
+  }
+  .orbit-wrap,
+  .timeline,
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .orbit-wrap {
+    gap: 5vh;
+  }
+  .orbits {
+    width: min(72vw, 24rem);
+  }
+  .btns {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .btn {
+    justify-content: center;
+  }
+  .hero {
+    min-height: 88svh;
+  }
+  .hero-body {
+    padding-block: 5vh 10vh;
+  }
+  .hero h1 {
+    font-size: clamp(2.1rem, 10vw, 3.4rem);
+  }
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.5vh;
+  }
+}
