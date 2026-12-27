@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="assets/home.css">
 <link rel="stylesheet" href="assets/base.css">
 <link rel="stylesheet" href="assets/a11y.css">
+<link rel="stylesheet" href="assets/admin.css">
 <link rel="dns-prefetch" href="https://www.gstatic.com">
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23066f87'/%3E%3Ctext x='16' y='23' font-size='20' font-weight='700' text-anchor='middle' fill='white' font-family='Arial'%3EG%3C/text%3E%3C/svg%3E">
@@ -115,6 +116,20 @@
 
     <h2 style="margin-top:28px">Recent posts</h2>
     <div id="posts" aria-live="polite"></div>
+
+    <section class="fraud-panel" aria-labelledby="fraudTitle">
+      <h2 id="fraudTitle">Fraud risk assessment</h2>
+      <p class="tracker-note">Review explainable risk signals for one account. A score is a review priority, not proof of fraud or grounds for an automatic penalty.</p>
+      <form id="fraudForm" class="fraud-form" novalidate>
+        <div class="field">
+          <label for="fraudUid">User ID</label>
+          <input id="fraudUid" name="uid" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Enter the account UID" required>
+        </div>
+        <button type="submit" class="dealer-cta" id="fraudCheckButton">Assess risk</button>
+      </form>
+      <p id="fraudStatus" class="feed-note" role="status" aria-live="polite">Enter a user ID to run an assessment.</p>
+      <div id="fraudResult" aria-live="polite"></div>
+    </section>
 
     <h2 style="margin-top:28px">Users</h2>
     <div id="users" aria-live="polite"></div>

@@ -22,6 +22,7 @@ from starlette.concurrency import run_in_threadpool
 import core
 import dealer
 import logic
+from intelligence import service as intelligence_service
 
 # No docs/openapi pages: they would show attackers every route.
 app = FastAPI(title="GoNetwork API", docs_url=None, redoc_url=None, openapi_url=None)
@@ -73,6 +74,9 @@ ROUTES = {
     "/api/post/report": logic.report_post,
     "/api/post/check-duplicates": logic.check_duplicates,
     "/api/group-buys/matches": logic.find_matches,
+    "/api/group-buys/optimise": intelligence_service.optimise_groups,
+    "/api/market/price-intelligence": intelligence_service.price_intelligence,
+    "/api/market/demand-forecast": intelligence_service.demand_forecast,
     "/api/group-buys/create": logic.create_group,
     "/api/group-buys/join": logic.join_group,
     "/api/group-buys/leave": logic.leave_group,
@@ -95,6 +99,7 @@ ROUTES = {
     "/api/admin/delete-post": dealer.admin_delete_post,
     "/api/admin/users": dealer.admin_users,
     "/api/admin/fraud-assessment": dealer.admin_fraud_assessment,
+    "/api/admin/dealer-trust-assessment": intelligence_service.admin_dealer_trust,
     "/api/admin/delete-user": dealer.admin_delete_user,
     "/api/admin/reports": dealer.admin_reports,
     "/api/admin/close-report": dealer.admin_close_report,

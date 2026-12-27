@@ -33,3 +33,27 @@ def evaluate_listing(clean, listing_type="Buyer", dealer_approved=False):
     ):
         return RuleResult(False, "INVALID_PRICE", "A valid price is required.")
     return RuleResult(True)
+
+
+def evaluate_group(min_members, max_members, days, price):
+    """Deterministic group-buy constraints after request fields are normalised."""
+    try:
+        minimum, maximum, duration = int(min_members), int(max_members), int(days)
+        amount = float(price)
+    except (TypeError, ValueError, OverflowError):
+        return RuleResult(False, "INVALID_GROUP", "Group-buy settings are invalid.")
+    if minimum < 2 or maximum < minimum or maximum > 1000:
+        return RuleResult(False, "INVALID_MEMBER_RANGE", "Member limits must be between 2 and 1,000.")
+    if duration < 1 or duration > 30:
+        return RuleResult(False, "INVALID_DURATION", "Group-buy duration must be between 1 and 30 days.")
+    if not math.isfinite(amount) or amount <= 0:
+        return RuleResult(False, "INVALID_PRICE", "A valid target price is required.")
+    return RuleResult(True)
+
+
+def evaluate_dealer_eligibility(dealer_record):
+    """Return the authoritative database-backed dealer eligibility decision."""
+    row = dealer_record if isinstance(dealer_record, dict) else {}
+    if row.get("status") != "approved" or row.get("verified") is not True:
+        return RuleResult(False, "DEALER_NOT_APPROVED", "Dealer approval is required.")
+    return RuleResult(True)

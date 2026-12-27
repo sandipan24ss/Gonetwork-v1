@@ -3,7 +3,7 @@ import pytest
 
 import logic
 from intelligence.events import build_event
-from intelligence.rules import evaluate_listing
+from intelligence.rules import evaluate_listing, evaluate_group, evaluate_dealer_eligibility
 from test_backend import GOOD_POST, ME, MemoryStore
 
 
@@ -78,3 +78,17 @@ def test_rules_reject_non_finite_prices(price):
     clean = {"product": "Phone", "category": "Electronics", "location": "Mal",
              "details": "Need this product for home.", "price": price}
     assert evaluate_listing(clean).code == "INVALID_PRICE"
+
+
+
+def test_group_rules_accept_valid_constraints_and_reject_bad_ranges():
+    assert evaluate_group(5, 20, 14, 1200).allowed
+    assert evaluate_group(1, 20, 14, 1200).code == "INVALID_MEMBER_RANGE"
+    assert evaluate_group(5, 4, 14, 1200).code == "INVALID_MEMBER_RANGE"
+    assert evaluate_group(5, 20, 31, 1200).code == "INVALID_DURATION"
+
+
+def test_dealer_eligibility_uses_database_status_not_request_flags():
+    assert evaluate_dealer_eligibility({"status": "approved", "verified": True}).allowed
+    assert evaluate_dealer_eligibility({"status": "pending", "verified": True}).code == "DEALER_NOT_APPROVED"
+    assert evaluate_dealer_eligibility({"status": "approved", "verified": False}).code == "DEALER_NOT_APPROVED"

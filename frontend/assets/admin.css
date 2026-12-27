@@ -1,0 +1,88 @@
+.fraud-panel {
+  margin: 2rem 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--line, #d8e2e8);
+  border-radius: var(--radius-lg);
+  background: var(--surface, #fff);
+}
+.fraud-panel h2 { margin-top: 0; }
+.fraud-form {
+  display: flex;
+  align-items: end;
+  gap: .8rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+.fraud-form .field {
+  flex: 1 1 min(18rem, 100%);
+  min-width: min(100%, 14rem);
+  margin: 0;
+}
+.fraud-form input {
+  width: 100%;
+  min-height: 2.9rem;
+}
+.fraud-result {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line, #d8e2e8);
+  border-radius: var(--radius-md);
+  background: var(--soft);
+}
+.fraud-score {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.fraud-score > div { display: grid; gap: .15rem; }
+.fraud-score strong {
+  font-size: clamp(2rem, 7vw, 3rem);
+  line-height: var(--leading-none);
+  font-variant-numeric: tabular-nums;
+}
+.fraud-score small {
+  color: var(--muted, #657681);
+  font-size: .95rem;
+  font-weight: 500;
+}
+.fraud-level {
+  display: inline-flex;
+  padding: .35rem .75rem;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-full);
+  font-size: .85rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.fraud-low { color: #236b48; background: #edf8f1; }
+.fraud-medium { color: #825c12; background: #fff7e5; }
+.fraud-high { color: #963b35; background: #fff0ee; }
+.fraud-result h3 { margin: 1.25rem 0 .5rem; }
+.fraud-signals {
+  display: grid;
+  gap: .6rem;
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.fraud-signals li { padding-left: .2rem; }
+.fraud-disclaimer {
+  margin: .8rem 0 0;
+  padding-top: .8rem;
+  border-top: 1px solid var(--line, #d8e2e8);
+  color: var(--muted, #657681);
+  font-size: .9rem;
+  line-height: var(--leading-relaxed);
+}
+@media (max-width: 38rem) {
+  .fraud-form { align-items: stretch; }
+  .fraud-form .dealer-cta { width: 100%; }
+  .fraud-score { align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fraud-panel *, .fraud-panel *::before, .fraud-panel *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
