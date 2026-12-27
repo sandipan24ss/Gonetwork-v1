@@ -211,7 +211,11 @@ def _close_reports_for(store, post_id):
     closed = {
         f"moderationReports/{key}/status": "closed"
         for key, row in rows.items()
-        if isinstance(row, dict) and row.get("status") == "open"
+        if (
+            isinstance(row, dict)
+            and row.get("postId") == post_id
+            and row.get("status") == "open"
+        )
     }
     return closed
 
