@@ -618,6 +618,8 @@ def admin_posts(store, user, data):
                 "targetPrice": post.get("targetPrice", ""),
                 "created": post.get("created"),
                 "verified": bool(authors.get(post.get("uid"))),
+                "verificationStatus": post.get("verificationStatus", "not_checked"),
+                "verificationFlags": (store.get(f"listingChecks/{key}") or {}).get("flags", []),
                 "images": post.get("images") if isinstance(post.get("images"), list) else [],
                 "openReports": by_post.get(key, 0),
             }
