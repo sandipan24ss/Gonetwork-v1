@@ -72,3 +72,9 @@ def test_best_effort_event_does_not_raise_after_transaction_failure():
     assert write_event_best_effort(
         BrokenEventStore(), "group.joined", ME["uid"], "group", "group123"
     ) is None
+
+@pytest.mark.parametrize("price", [float("nan"), float("inf"), float("-inf")])
+def test_rules_reject_non_finite_prices(price):
+    clean = {"product": "Phone", "category": "Electronics", "location": "Mal",
+             "details": "Need this product for home.", "price": price}
+    assert evaluate_listing(clean).code == "INVALID_PRICE"
