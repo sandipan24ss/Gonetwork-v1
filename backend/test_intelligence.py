@@ -50,3 +50,14 @@ def test_create_post_writes_post_check_and_event_atomically():
             for day in month.values():
                 events.extend(day.values())
     assert any(e["type"] == "listing.created" and e["entityId"] == post_id for e in events)
+
+def test_report_cleanup_fallback_only_closes_reports_for_target_post():
+    store = MemoryStore({
+        "moderationReports": {
+            "postA_user1": {"postId": "postA", "status": "open"},
+            "postA_user2": {"postId": "postA", "status": "closed"},
+            "postB_user3": {"postId": "postB", "status": "open"},
+        }
+    })
+    updates = logic._close_reports_for(store, "postA")
+    assert updates == {"moderationReports/postA_user1/status": "closed"}
