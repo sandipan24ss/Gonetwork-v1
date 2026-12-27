@@ -23,6 +23,7 @@ import hmac
 import json
 
 import core
+from intelligence import events as intelligence_events
 from core import Forbidden, NotFound, ServiceUnavailable, Unauthorized, ValidationError
 
 # --------------------------------------------------------------------------- settings
@@ -191,7 +192,9 @@ def apply_dealer(store, user, data):
     }
     # No role change here: applying does not make anyone a dealer. admin_decide_dealer sets
     # users/{uid}/role on approval, which is the only place a role is granted.
-    store.update({f"dealers/{uid}": row, f"users/{uid}/updated": now})
+    updates = {f"dealers/{uid}": row, f"users/{uid}/updated": now}
+    intelligence_events.add_event(updates, "dealer.applied", uid, "dealer", uid)
+    store.update(updates)
     return {"status": "pending", "applied": now}
 
 
@@ -569,17 +572,18 @@ def admin_decide_dealer(store, user, data):
 
     approved = decision == "approve"
     now = core.now_ms()
-    store.update(
-        {
-            f"dealers/{target}/status": "approved" if approved else "rejected",
-            f"dealers/{target}/verified": approved,
-            f"dealers/{target}/decided": now,
-            f"dealers/{target}/note": note,
-            f"users/{target}/verified": approved,
-            f"users/{target}/role": "dealer" if approved else "buyer",
-            f"users/{target}/updated": now,
-        }
-    )
+    updates = {
+        f"dealers/{target}/status": "approved" if approved else "rejected",
+        f"dealers/{target}/verified": approved,
+        f"dealers/{target}/decided": now,
+        f"dealers/{target}/note": note,
+        f"users/{target}/verified": approved,
+        f"users/{target}/role": "dealer" if approved else "buyer",
+        f"users/{target}/updated": now,
+    }
+    intelligence_events.add_event(updates, "dealer.approved" if approved else "dealer.rejected",
+                                  user["uid"], "dealer", target)
+    store.update(updates)
     _audit(store, user, "dealer_" + decision, target)
     return {"ok": True, "uid": target, "verified": approved, "status": "approved" if approved else "rejected"}
 
@@ -614,6 +618,8 @@ def admin_posts(store, user, data):
                 "targetPrice": post.get("targetPrice", ""),
                 "created": post.get("created"),
                 "verified": bool(authors.get(post.get("uid"))),
+                "verificationStatus": post.get("verificationStatus", "not_checked"),
+                "verificationFlags": (store.get(f"listingChecks/{key}") or {}).get("flags", []),
                 "images": post.get("images") if isinstance(post.get("images"), list) else [],
                 "openReports": by_post.get(key, 0),
             }
@@ -631,19 +637,22 @@ def admin_delete_post(store, user, data):
     if not isinstance(post, dict):
         raise NotFound("That post no longer exists.")
     reason = core.text(data.get("reason"), "Reason", max_len=300, required=False)
-    store.update(
-        {
-            f"posts/{post_id}": None,
-            f"moderationLog/{core.new_key()}": {
-                "action": "delete_post",
-                "postId": post_id,
-                "author": post.get("uid", ""),
-                "by": user["uid"],
-                "reason": reason,
-                "created": core.now_ms(),
-            },
-        }
+    updates = {
+        f"posts/{post_id}": None,
+        f"listingChecks/{post_id}": None,
+        f"moderationLog/{core.new_key()}": {
+            "action": "delete_post",
+            "postId": post_id,
+            "author": post.get("uid", ""),
+            "by": user["uid"],
+            "reason": reason,
+            "created": core.now_ms(),
+        },
+    }
+    intelligence_events.add_event(
+        updates, "listing.deleted", user["uid"], "listing", post_id
     )
+    store.update(updates)
     return {"ok": True}
 
 
