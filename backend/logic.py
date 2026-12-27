@@ -184,6 +184,7 @@ def delete_post(store, user, data):
     # update() atomically, so a report-query failure cannot leave the post deleted but reports open.
     updates = {f"posts/{post_id}": None}
     updates.update(_close_reports_for(store, post_id))
+    intelligence_events.add_event(updates, "listing.deleted", user["uid"], "listing", post_id)
     store.update(updates)
     return {"ok": True}
 
@@ -492,13 +493,14 @@ def create_group(store, user, data):
         "targetPriceValue": clean["price"], "minMembers": clean["min"], "maxMembers": clean["max"],
         "memberCount": 1, "deadline": now + clean["days"] * 86_400_000, "created": now,
     }
-    store.update({
+    updates = {
         f"groupBuys/{key}": group,
         f"groupMembers/{key}/{user['uid']}": {"name": group["organizer"][:60], "joined": now},
-        # one entry per person, so the page can answer "which groups am I in?" with ONE read
-        # instead of one read per group. Nothing wrote this before, while the page read it.
         f"userGroups/{user['uid']}/{key}": True,
-    })
+    }
+    intelligence_events.add_event(updates, "group.created", user["uid"], "group", key,
+                                  {"category": clean["category"], "memberTarget": clean["min"]})
+    store.update(updates)
     return {"id": key, **group}
 
 
@@ -552,6 +554,7 @@ def join_group(store, user, data):
         )
         store.delete(member_path)
         raise
+    intelligence_events.write_event(store, "group.joined", user["uid"], "group", group_id)
     return {"joined": True, "memberCount": count, "ready": count >= int(group.get("minMembers") or 2)}
 
 
@@ -574,6 +577,7 @@ def leave_group(store, user, data):
     if state["was"]:
         count = store.transaction(
             f"groupBuys/{group_id}/memberCount", lambda c: max(1, (c if isinstance(c, int) else 1) - 1))
+        intelligence_events.write_event(store, "group.left", user["uid"], "group", group_id)
     return {"joined": False, "memberCount": count}
 
 
@@ -585,7 +589,9 @@ def close_group(store, user, data):
         raise Forbidden("Only the organizer can close this group buy.")
     if group.get("status") == "closed":
         return {"ok": True}  # already closed: keep the original closing time, write nothing
-    store.update({f"groupBuys/{group_id}/status": "closed", f"groupBuys/{group_id}/closed": core.now_ms()})
+    updates = {f"groupBuys/{group_id}/status": "closed", f"groupBuys/{group_id}/closed": core.now_ms()}
+    intelligence_events.add_event(updates, "group.closed", user["uid"], "group", group_id)
+    store.update(updates)
     return {"ok": True}
 
 
