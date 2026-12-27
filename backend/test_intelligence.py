@@ -31,7 +31,7 @@ def test_event_schema_is_versioned_and_date_partitioned():
     path, event = build_event("listing.created", ME["uid"], "listing", "post123",
                               {"category": "Electronics", "phone": "should-not-be-here"},
                               timestamp=1798473600000)
-    assert path.startswith("platformEvents/2027/01/")
+    assert path.startswith("platformEvents/2026/12/")
     assert event["schemaVersion"] == 1
     assert event["metadata"] == {"category": "Electronics"}
 
