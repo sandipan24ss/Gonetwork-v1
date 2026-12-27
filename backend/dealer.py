@@ -24,6 +24,7 @@ import json
 
 import core
 from intelligence import events as intelligence_events
+from intelligence import fraud as fraud_intelligence
 from core import Forbidden, NotFound, ServiceUnavailable, Unauthorized, ValidationError
 
 # --------------------------------------------------------------------------- settings
@@ -703,6 +704,18 @@ def admin_users(store, user, data):
         )
     rows.sort(key=lambda item: int(item.get("created") or 0), reverse=True)
     return {"users": rows[:limit]}
+
+
+def admin_fraud_assessment(store, user, data):
+    """Explainable, read-only risk assessment for one account; never enforces penalties."""
+    require_admin(user)
+    data = core.require_dict(data or {})
+    core.hit(store, user["uid"], "any")
+    target = core.uid(data.get("uid"), "User")
+    posts = store.recent("posts", fraud_intelligence.MAX_POST_SAMPLE)
+    reports = _matching(store, "moderationReports", "status", "open")
+    return fraud_intelligence.assess_user(target, posts, reports, core.now_ms())
+
 
 def admin_delete_user(store, user, data):
     """Disable (not erase) an account: posts are removed, the login is disabled, data is kept.

@@ -1,1 +1,1 @@
-"""GoNetwork intelligence foundations: rules, event records and listing checks."""
+"""GoNetwork intelligence: deterministic rules, events, listing checks and risk signals."""
