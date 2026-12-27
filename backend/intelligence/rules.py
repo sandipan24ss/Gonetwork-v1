@@ -1,5 +1,6 @@
 """Deterministic, side-effect-free rules used by GoNetwork workflows."""
 from dataclasses import dataclass
+import math
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,11 @@ def evaluate_listing(clean, listing_type="Buyer", dealer_approved=False):
     if listing_type == "Dealer" and dealer_approved is not True:
         return RuleResult(False, "DEALER_NOT_APPROVED", "Dealer approval is required.")
     price = clean.get("price")
-    if not isinstance(price, (int, float)) or isinstance(price, bool) or price <= 0:
+    if (
+        not isinstance(price, (int, float))
+        or isinstance(price, bool)
+        or not math.isfinite(price)
+        or price <= 0
+    ):
         return RuleResult(False, "INVALID_PRICE", "A valid price is required.")
     return RuleResult(True)
