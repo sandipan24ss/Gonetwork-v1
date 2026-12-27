@@ -28,7 +28,7 @@ def evaluate_listing(clean, listing_type="Buyer", dealer_approved=False):
     if (
         not isinstance(price, (int, float))
         or isinstance(price, bool)
-        or not math.isfinite(price)
+        or (isinstance(price, float) and not math.isfinite(price))
         or price <= 0
     ):
         return RuleResult(False, "INVALID_PRICE", "A valid price is required.")
