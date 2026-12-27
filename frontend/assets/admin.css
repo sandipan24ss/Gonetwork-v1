@@ -2,7 +2,7 @@
   margin: 2rem 0;
   padding: clamp(1rem, 3vw, 1.5rem);
   border: 1px solid var(--line, #d8e2e8);
-  border-radius: 1rem;
+  border-radius: var(--radius-lg);
   background: var(--surface, #fff);
 }
 .fraud-panel h2 { margin-top: 0; }
@@ -26,8 +26,8 @@
   margin-top: 1rem;
   padding: 1rem;
   border: 1px solid var(--line, #d8e2e8);
-  border-radius: .85rem;
-  background: var(--surface-soft, #f7fafc);
+  border-radius: var(--radius-md);
+  background: var(--soft);
 }
 .fraud-score {
   display: flex;
@@ -39,7 +39,7 @@
 .fraud-score > div { display: grid; gap: .15rem; }
 .fraud-score strong {
   font-size: clamp(2rem, 7vw, 3rem);
-  line-height: 1.05;
+  line-height: var(--leading-none);
   font-variant-numeric: tabular-nums;
 }
 .fraud-score small {
@@ -51,7 +51,7 @@
   display: inline-flex;
   padding: .35rem .75rem;
   border: 1px solid currentColor;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   font-size: .85rem;
   font-weight: 700;
   text-transform: capitalize;
@@ -73,7 +73,7 @@
   border-top: 1px solid var(--line, #d8e2e8);
   color: var(--muted, #657681);
   font-size: .9rem;
-  line-height: 1.55;
+  line-height: var(--leading-relaxed);
 }
 @media (max-width: 38rem) {
   .fraud-form { align-items: stretch; }
