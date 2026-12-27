@@ -61,3 +61,14 @@ def test_report_cleanup_fallback_only_closes_reports_for_target_post():
     })
     updates = logic._close_reports_for(store, "postA")
     assert updates == {"moderationReports/postA_user1/status": "closed"}
+
+def test_best_effort_event_does_not_raise_after_transaction_failure():
+    class BrokenEventStore:
+        def set(self, path, value):
+            raise RuntimeError("database unavailable")
+
+    from intelligence.events import write_event_best_effort
+
+    assert write_event_best_effort(
+        BrokenEventStore(), "group.joined", ME["uid"], "group", "group123"
+    ) is None
