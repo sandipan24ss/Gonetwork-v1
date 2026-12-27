@@ -637,19 +637,22 @@ def admin_delete_post(store, user, data):
     if not isinstance(post, dict):
         raise NotFound("That post no longer exists.")
     reason = core.text(data.get("reason"), "Reason", max_len=300, required=False)
-    store.update(
-        {
-            f"posts/{post_id}": None,
-            f"moderationLog/{core.new_key()}": {
-                "action": "delete_post",
-                "postId": post_id,
-                "author": post.get("uid", ""),
-                "by": user["uid"],
-                "reason": reason,
-                "created": core.now_ms(),
-            },
-        }
+    updates = {
+        f"posts/{post_id}": None,
+        f"listingChecks/{post_id}": None,
+        f"moderationLog/{core.new_key()}": {
+            "action": "delete_post",
+            "postId": post_id,
+            "author": post.get("uid", ""),
+            "by": user["uid"],
+            "reason": reason,
+            "created": core.now_ms(),
+        },
+    }
+    intelligence_events.add_event(
+        updates, "listing.deleted", user["uid"], "listing", post_id
     )
+    store.update(updates)
     return {"ok": True}
 
 
