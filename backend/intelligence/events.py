@@ -1,7 +1,10 @@
 """Validated, privacy-minimised platform event records for GoNetwork."""
 from datetime import datetime, timezone
+import math
 
 import core
+
+ALLOWED_METADATA = {"category", "listingType", "priceValue", "reason", "reasonLength", "verificationVersion", "changedFields", "memberTarget"}
 
 ALLOWED_EVENTS = {
     "listing.created", "listing.updated", "listing.deleted", "listing.reported",
@@ -25,9 +28,13 @@ def build_event(event_type, actor_id, entity_type, entity_id, metadata=None, tim
     dt = datetime.fromtimestamp(stamp / 1000, tz=timezone.utc)
     safe_metadata = {}
     for key, value in (metadata or {}).items():
-        if not isinstance(key, str) or len(key) > 40 or not key.replace("_", "").isalnum():
+        if key not in ALLOWED_METADATA:
             continue
-        if isinstance(value, (str, int, float, bool)) and not isinstance(value, str) or isinstance(value, str) and len(value) <= 100:
+        if isinstance(value, bool) or isinstance(value, int):
+            safe_metadata[key] = value
+        elif isinstance(value, float) and math.isfinite(value):
+            safe_metadata[key] = value
+        elif isinstance(value, str) and len(value) <= 100:
             safe_metadata[key] = value
     record = {
         "type": event_type,
