@@ -1,0 +1,52 @@
+"""Tests for GoNetwork Phase 1 intelligence foundations."""
+import pytest
+
+import logic
+from intelligence.events import build_event
+from intelligence.rules import evaluate_listing
+from test_backend import GOOD_POST, ME, MemoryStore
+
+
+def test_rules_accept_valid_buyer_listing():
+    clean = {"product": "Phone", "category": "Electronics", "location": "Mal",
+             "details": "Need this product for home.", "price": 1200}
+    assert evaluate_listing(clean).allowed
+
+
+def test_rules_reject_unapproved_dealer():
+    clean = {"product": "Phone", "category": "Electronics", "location": "Mal",
+             "details": "Available for sale.", "price": 1200}
+    result = evaluate_listing(clean, listing_type="Dealer", dealer_approved=False)
+    assert not result.allowed
+    assert result.code == "DEALER_NOT_APPROVED"
+
+
+def test_rules_reject_invalid_price():
+    clean = {"product": "Phone", "category": "Electronics", "location": "Mal",
+             "details": "Need this product for home.", "price": 0}
+    assert evaluate_listing(clean).code == "INVALID_PRICE"
+
+
+def test_event_schema_is_versioned_and_date_partitioned():
+    path, event = build_event("listing.created", ME["uid"], "listing", "post123",
+                              {"category": "Electronics", "phone": "should-not-be-here"},
+                              timestamp=1798473600000)
+    assert path.startswith("platformEvents/2027/01/")
+    assert event["schemaVersion"] == 1
+    assert event["metadata"] == {"category": "Electronics"}
+
+
+def test_create_post_writes_post_check_and_event_atomically():
+    store = MemoryStore()
+    result = logic.create_post(store, ME, GOOD_POST)
+    post_id = result["id"]
+    assert store.get(f"posts/{post_id}")
+    assert store.get(f"listingChecks/{post_id}")["status"] == "passed"
+    assert store.get(f"posts/{post_id}/verificationStatus") == "passed"
+    root = store.get("platformEvents")
+    events = []
+    for year in (root or {}).values():
+        for month in year.values():
+            for day in month.values():
+                events.extend(day.values())
+    assert any(e["type"] == "listing.created" and e["entityId"] == post_id for e in events)
