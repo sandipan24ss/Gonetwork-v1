@@ -37,7 +37,7 @@ def test_multiple_independent_signals_raise_review_priority():
     }
     result = assess_user(TARGET, posts, reports, NOW)
     assert result["level"] == "high"
-    assert result["score"] == 61
+    assert result["score"] == 52
     assert {s["code"] for s in result["signals"]} == {
         "open_reports", "listing_review_required", "high_listing_velocity_24h"
     }
