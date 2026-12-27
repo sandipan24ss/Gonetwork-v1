@@ -54,8 +54,6 @@ def price_intelligence(posts, product, category=None, location=None):
         "sampleCount": len(values), "median": round(median, 2),
         "average": round(statistics.mean(values), 2),
         "low": round(quartile_low, 2), "high": round(quartile_high, 2),
-        "pricePosition": "below_sample_median" if len(values) >= 2 and values[0] < median
-                         else "at_or_above_sample_median",
         "locationSampleCount": sum(1 for row in rows if row["locationMatch"]),
         "confidence": "high" if len(values) >= 20 else "medium" if len(values) >= 5 else "low",
         "note": "Advertised listing prices only; not verified transaction prices or guaranteed market value.",
