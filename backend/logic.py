@@ -102,6 +102,11 @@ def create_post(store, user, data):
             updates, "listing.review_required", user["uid"], "listing", key,
             {"reason": "possible_duplicate"},
         )
+    else:
+        intelligence_events.add_event(
+            updates, "listing.verified", user["uid"], "listing", key,
+            {"verificationVersion": 1},
+        )
     store.update(updates)
     return {"id": key, **post}
 
