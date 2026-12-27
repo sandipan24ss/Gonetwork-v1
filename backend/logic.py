@@ -19,6 +19,8 @@ from collections import Counter
 import core
 import dealer
 import nearby_geo
+from intelligence import events as intelligence_events
+from intelligence import listing as listing_intelligence
 from core import Forbidden, NotFound, ValidationError
 
 
@@ -83,7 +85,24 @@ def create_post(store, user, data):
     }
     if images:
         post["images"] = images
-    store.set(f"posts/{key}", post)
+    verification = listing_intelligence.verify_listing(
+        store, clean, listing_type=role, dealer_approved=verified
+    )
+    post["verificationStatus"] = verification["status"]
+    updates = {
+        f"posts/{key}": post,
+        f"listingChecks/{key}": verification,
+    }
+    intelligence_events.add_event(
+        updates, "listing.created", user["uid"], "listing", key,
+        {"category": clean["category"], "listingType": role, "priceValue": clean["price"]},
+    )
+    if verification["status"] == "review_required":
+        intelligence_events.add_event(
+            updates, "listing.review_required", user["uid"], "listing", key,
+            {"reason": "possible_duplicate"},
+        )
+    store.update(updates)
     return {"id": key, **post}
 
 
@@ -107,8 +126,30 @@ def edit_post(store, user, data):
     if not changes:
         raise ValidationError("Nothing to change.")
     changes["updated"] = core.now_ms()
-    store.update({f"posts/{post_id}/{k}": v for k, v in changes.items()})
-    return {"ok": True, "changes": changes}
+    candidate = {**post, **changes}
+    clean_candidate = {
+        "product": candidate.get("product"), "category": candidate.get("category"),
+        "location": candidate.get("location"), "details": candidate.get("details"),
+        "price": candidate.get("targetPriceValue"),
+    }
+    verification = listing_intelligence.verify_listing(
+        store, clean_candidate, listing_type=candidate.get("type", "Buyer"),
+        dealer_approved=bool(candidate.get("verified")), exclude_post_id=post_id,
+    )
+    updates = {f"posts/{post_id}/{k}": v for k, v in changes.items()}
+    updates[f"posts/{post_id}/verificationStatus"] = verification["status"]
+    updates[f"listingChecks/{post_id}"] = verification
+    intelligence_events.add_event(
+        updates, "listing.updated", user["uid"], "listing", post_id,
+        {"changedFields": len(changes)},
+    )
+    if verification["status"] == "review_required":
+        intelligence_events.add_event(
+            updates, "listing.review_required", user["uid"], "listing", post_id,
+            {"reason": "possible_duplicate"},
+        )
+    store.update(updates)
+    return {"ok": True, "changes": changes, "verificationStatus": verification["status"]}
 
 
 def report_post(store, user, data):
@@ -118,9 +159,15 @@ def report_post(store, user, data):
     reason = core.text(data.get("reason"), "Reason", min_len=3, max_len=300, multiline=True)
     _get_post(store, post_id)
     # one report per person per post (sending again just replaces it)
-    store.set(f"moderationReports/{post_id}_{user['uid']}", {
+    report = {
         "postId": post_id, "reporter": user["uid"], "reason": reason,
-        "status": "open", "created": core.now_ms()})
+        "status": "open", "created": core.now_ms()}
+    updates = {f"moderationReports/{post_id}_{user['uid']}": report}
+    intelligence_events.add_event(
+        updates, "listing.reported", user["uid"], "listing", post_id,
+        {"reasonLength": len(reason)},
+    )
+    store.update(updates)
     return {"ok": True}
 
 
