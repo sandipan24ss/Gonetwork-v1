@@ -124,6 +124,14 @@
     "nearbyGeoMeta": {
       ".read": false,
       ".write": false
+    },
+    "platformEvents": {
+      ".read": false,
+      ".write": false
+    },
+    "listingChecks": {
+      ".read": false,
+      ".write": false
     }
   }
 }
