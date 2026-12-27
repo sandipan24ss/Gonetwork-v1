@@ -92,6 +92,7 @@
 
   /* ---------- shape ----------
      Four radii, down from 23. */
+  --radius-none: 0;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
