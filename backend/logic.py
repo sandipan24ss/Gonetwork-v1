@@ -563,7 +563,7 @@ def join_group(store, user, data):
         )
         store.delete(member_path)
         raise
-    intelligence_events.write_event(store, "group.joined", user["uid"], "group", group_id)
+    intelligence_events.write_event_best_effort(store, "group.joined", user["uid"], "group", group_id)
     return {"joined": True, "memberCount": count, "ready": count >= int(group.get("minMembers") or 2)}
 
 
@@ -586,7 +586,7 @@ def leave_group(store, user, data):
     if state["was"]:
         count = store.transaction(
             f"groupBuys/{group_id}/memberCount", lambda c: max(1, (c if isinstance(c, int) else 1) - 1))
-        intelligence_events.write_event(store, "group.left", user["uid"], "group", group_id)
+        intelligence_events.write_event_best_effort(store, "group.left", user["uid"], "group", group_id)
     return {"joined": False, "memberCount": count}
 
 
