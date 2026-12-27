@@ -21,6 +21,7 @@ import dealer
 import nearby_geo
 from intelligence import events as intelligence_events
 from intelligence import listing as listing_intelligence
+from intelligence import rules as deterministic_rules
 from core import Forbidden, NotFound, ValidationError
 
 
@@ -494,6 +495,9 @@ def create_group(store, user, data):
     core.require_dict(data)
     _begin(store, user, "group")
     clean = core.validate_group(data)
+    decision = deterministic_rules.evaluate_group(clean.get('min'), clean.get('max'), clean.get('days'), clean.get('price'))
+    if not decision.allowed:
+        raise ValidationError(decision.reason)
     key, now = core.new_key(), core.now_ms()
     group = {
         "uid": user["uid"], "organizer": _display_name(store, user), "status": "open",
