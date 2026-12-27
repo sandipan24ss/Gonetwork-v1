@@ -60,3 +60,18 @@ def write_event(store, *args, **kwargs):
     path, record = build_event(*args, **kwargs)
     store.set(path, record)
     return path
+
+def write_event_best_effort(store, *args, **kwargs):
+    """Record post-transaction events without turning a committed action into an API failure.
+
+    Some workflows use single-path transactions for membership. The event is a secondary
+    analytics record: if its write fails, the completed membership change must still report
+    success and can be reconciled later.
+    """
+    path, record = build_event(*args, **kwargs)
+    try:
+        store.set(path, record)
+    except Exception:
+        core.log.warning("Could not write platform event %s", record["type"], exc_info=True)
+        return None
+    return path
