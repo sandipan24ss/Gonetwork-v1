@@ -33,6 +33,11 @@ const el = {
   reports: $("reports"),
   posts: $("posts"),
   users: $("users"),
+  fraudForm: $("fraudForm"),
+  fraudUid: $("fraudUid"),
+  fraudCheckButton: $("fraudCheckButton"),
+  fraudStatus: $("fraudStatus"),
+  fraudResult: $("fraudResult"),
   statusFilter: $("statusFilter"),
   whoAmI: $("whoAmI"),
   nearbyMigrationButton: $("rebuildNearbyIndex"),
@@ -507,6 +512,65 @@ el.posts?.addEventListener("click", async (event) => {
   } catch (e) {
     toast(e.message || "That post could not be deleted.", "error");
     button.disabled = false;
+  }
+});
+
+
+/* ---------- explainable fraud-risk review ---------- */
+el.fraudForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const uid = el.fraudUid.value.trim();
+  if (!uid) {
+    el.fraudStatus.textContent = "Enter a user ID first.";
+    el.fraudUid.focus();
+    return;
+  }
+  if (uid.length > 128) {
+    el.fraudStatus.textContent = "Enter a valid account UID.";
+    el.fraudUid.focus();
+    return;
+  }
+
+  el.fraudCheckButton.disabled = true;
+  el.fraudCheckButton.textContent = "Assessing…";
+  el.fraudStatus.textContent = "Checking recent reports and listing activity…";
+  el.fraudResult.replaceChildren();
+  try {
+    const result = await api("/admin/fraud-assessment", { uid });
+    const score = Math.max(0, Math.min(100, Number(result.score) || 0));
+    const level = ["low", "medium", "high"].includes(result.level) ? result.level : "low";
+    const signalNames = {
+      open_reports: "Open reports",
+      listing_review_required: "Listings awaiting review",
+      high_listing_velocity_24h: "High listing activity in the last 24 hours",
+    };
+    const signals = Array.isArray(result.signals) ? result.signals : [];
+    const signalMarkup = signals.length
+      ? signals.map((signal) => {
+          const label = signalNames[signal.code] || "Other risk signal";
+          const count = Number.isFinite(Number(signal.count)) ? Number(signal.count) : 0;
+          const points = Number.isFinite(Number(signal.points)) ? Number(signal.points) : 0;
+          return `<li><span><strong>${esc(label)}</strong><br><span class="listing-meta">${count} observed · ${points} points</span></span></li>`;
+        }).join("")
+      : "<li>No risk signals found in the sampled records.</li>";
+    el.fraudResult.innerHTML = `
+      <article class="fraud-result">
+        <div class="fraud-score">
+          <div><span class="listing-meta">Risk score</span><strong>${score}<small> / 100</small></strong></div>
+          <span class="fraud-level fraud-${level}">${level} priority</span>
+        </div>
+        <p class="listing-meta">Account: ${esc(result.uid || uid)}</p>
+        <h3>Observed signals</h3>
+        <ul class="fraud-signals">${signalMarkup}</ul>
+        <p class="feed-note">Sample: ${Number(result.sampledPosts) || 0} posts (limit ${Number(result.sampleLimit) || 0}) · Confidence: ${esc(result.confidence || "unknown")}</p>
+        <p class="fraud-disclaimer">${esc(result.disclaimer || "This assessment prioritizes human review; it does not establish fraud.")} No automatic action was taken.</p>
+      </article>`;
+    el.fraudStatus.textContent = "Assessment complete.";
+  } catch (error) {
+    el.fraudStatus.textContent = "Assessment unavailable: " + (error.message || "please try again");
+  } finally {
+    el.fraudCheckButton.disabled = false;
+    el.fraudCheckButton.textContent = "Assess risk";
   }
 });
 
