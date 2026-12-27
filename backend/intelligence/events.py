@@ -46,3 +46,10 @@ def add_event(updates, *args, **kwargs):
     path, record = build_event(*args, **kwargs)
     updates[path] = record
     return path
+
+
+def write_event(store, *args, **kwargs):
+    """Best-effort event write for workflows that already committed via transactions."""
+    path, record = build_event(*args, **kwargs)
+    store.set(path, record)
+    return path
