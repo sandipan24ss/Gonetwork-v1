@@ -131,6 +131,18 @@
       <div id="fraudResult" aria-live="polite"></div>
     </section>
 
+    <section class="geo-cluster-panel" aria-labelledby="geoClusterTitle">
+      <div class="geo-cluster-heading">
+        <div>
+          <h2 id="geoClusterTitle">Geospatial market clusters</h2>
+          <p class="tracker-note">Coarse demand and dealer-supply signals from opted-in nearby locations. Cells with fewer than three distinct users are hidden; exact coordinates and user IDs are never shown.</p>
+        </div>
+        <button type="button" class="dealer-cta ghost" id="refreshGeoClusters">Refresh clusters</button>
+      </div>
+      <p id="geoClusterStatus" class="feed-note" role="status" aria-live="polite">Load the latest sampled market clusters.</p>
+      <div id="geoClusters" aria-live="polite" aria-busy="false"></div>
+    </section>
+
     <h2 style="margin-top:28px">Users</h2>
     <div id="users" aria-live="polite"></div>
   </section>
