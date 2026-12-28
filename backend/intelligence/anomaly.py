@@ -30,13 +30,13 @@ def assess_posts(posts, now_ms):
     """Find unusual listing patterns in a bounded recent snapshot."""
     rows = [(str(k), v) for k, v in (posts.items() if isinstance(posts, dict) else [])
             if isinstance(v, dict)][:SAMPLE_LIMIT]
-    prices_by_category = defaultdict(list)
+    dealer_prices = []
     recent_by_user = Counter()
-    for _, row in rows:
+    for post_id, row in rows:
         price = _price(row.get("targetPriceValue"))
         category = _normal(row.get("category"))
         if row.get("type") == "Dealer" and price is not None and category:
-            prices_by_category[category].append(price)
+            dealer_prices.append((post_id, category, _normal(row.get("product")), price))
         try:
             created = int(row.get("created"))
         except (TypeError, ValueError, OverflowError):
@@ -50,12 +50,17 @@ def assess_posts(posts, now_ms):
         signals = []
         category = _normal(row.get("category"))
         price = _price(row.get("targetPriceValue"))
-        peer_prices = prices_by_category.get(category, []) if row.get("type") == "Dealer" else []
-        if price is not None and len(peer_prices) >= 6:
-            comparable = [v for v in peer_prices if v != price] or peer_prices
-            median = statistics.median(comparable)
-            if median > 0 and (price > median * 5 or price < median * 0.2):
-                signals.append({"code": "PRICE_DEVIATION", "peerCount": len(comparable)})
+        if price is not None and row.get("type") == "Dealer":
+            product = _normal(row.get("product"))
+            comparable = [
+                peer_price for peer_id, peer_category, peer_product, peer_price in dealer_prices
+                if peer_id != post_id and peer_category == category
+                and _similar(product, peer_product)
+            ]
+            if len(comparable) >= 6:
+                median = statistics.median(comparable)
+                if median > 0 and (price > median * 5 or price < median * 0.2):
+                    signals.append({"code": "PRICE_DEVIATION", "peerCount": len(comparable)})
         uid = row.get("uid")
         if isinstance(uid, str) and recent_by_user.get(uid, 0) >= 9:
             signals.append({"code": "ACCOUNT_LISTING_BURST", "count24h": recent_by_user[uid]})
