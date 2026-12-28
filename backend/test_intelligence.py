@@ -92,3 +92,68 @@ def test_dealer_eligibility_uses_database_status_not_request_flags():
     assert evaluate_dealer_eligibility({"status": "approved", "verified": True}).allowed
     assert evaluate_dealer_eligibility({"status": "pending", "verified": True}).code == "DEALER_NOT_APPROVED"
     assert evaluate_dealer_eligibility({"status": "approved", "verified": False}).code == "DEALER_NOT_APPROVED"
+
+
+from intelligence.listing import verify_listing
+from test_backend import MemoryStore
+
+
+def _clean_listing(**overrides):
+    data = {"product": "Rice 25kg", "category": "Food", "location": "Mal",
+            "details": "Need good quality rice for family use.", "price": 1000}
+    return {**data, **overrides}
+
+
+def test_listing_pipeline_returns_versioned_stage_results():
+    result = verify_listing(MemoryStore(), _clean_listing())
+    assert result["status"] == "passed"
+    assert result["version"] == 2
+    assert result["stages"] == [
+        "rules", "dealer_eligibility", "duplicate_detection", "content_quality", "price_outlier"
+    ]
+    assert result["checks"]["contentQuality"] is True
+
+
+def test_listing_pipeline_flags_similar_same_area_listing_for_review():
+    store = MemoryStore({"posts": {
+        "existing": {"product": "Rice 25 kg", "category": "Food", "location": "Mal"}
+    }})
+    result = verify_listing(store, _clean_listing())
+    assert result["status"] == "review_required"
+    assert any(flag["code"] == "POSSIBLE_DUPLICATE" for flag in result["flags"])
+
+
+def test_listing_pipeline_flags_low_information_details():
+    result = verify_listing(MemoryStore(), _clean_listing(details="Rice rice rice"))
+    assert result["status"] == "review_required"
+    assert any(flag["code"] == "LOW_INFORMATION_DETAILS" for flag in result["flags"])
+
+
+def test_listing_pipeline_flags_extreme_advertised_price_only_with_minimum_sample():
+    posts = {
+        str(i): {"type": "Dealer", "product": "Rice 25kg", "category": "Food",
+                 "location": "Mal", "targetPriceValue": 1000 + i * 10}
+        for i in range(5)
+    }
+    result = verify_listing(MemoryStore({"posts": posts}), _clean_listing(price=100000))
+    assert result["status"] == "review_required"
+    assert result["sample"]["comparableDealerPrices"] == 5
+    assert any(flag["code"] == "PRICE_OUTLIER" for flag in result["flags"])
+    assert "not proof" in result["disclaimer"]
+
+
+def test_listing_pipeline_does_not_flag_price_without_enough_comparables():
+    posts = {
+        str(i): {"type": "Dealer", "product": "Rice 25kg", "category": "Food",
+                 "location": "Alipurduar", "targetPriceValue": 1000}
+        for i in range(4)
+    }
+    result = verify_listing(MemoryStore({"posts": posts}), _clean_listing(price=100000))
+    assert result["status"] == "passed"
+    assert result["sample"]["comparableDealerPrices"] == 4
+
+
+def test_listing_pipeline_rejects_invalid_listing_at_rules_stage():
+    result = verify_listing(MemoryStore(), _clean_listing(price=float("nan")))
+    assert result["status"] == "rejected"
+    assert result["stages"] == ["rules"]
