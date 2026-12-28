@@ -1388,9 +1388,9 @@ def test_every_admin_route_is_guarded_before_its_handler(monkeypatch):
     # ADMIN_EMAIL / ADMIN_PASSWORD itself. Everything else under the prefix must be admin-only.
     assert "/api/admin/login" not in [p for p in admin_paths if p not in main.PUBLIC_ADMIN_ROUTES]
     guarded_paths = [p for p in admin_paths if p not in main.PUBLIC_ADMIN_ROUTES]
-    # 11 admin operations + the group-index and nearby-index maintenance routes.
+    # 12 admin operations + the group-index and nearby-index maintenance routes.
     # Login is excluded because it is the route used to obtain the admin claim.
-    assert len(guarded_paths) == 14
+    assert len(guarded_paths) == 15
     for path in guarded_paths:
         out = client.post(path, json={}, headers={"Authorization": "Bearer token"})
         assert out.status_code == 403, f"{path} answered {out.status_code}"
