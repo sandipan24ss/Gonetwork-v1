@@ -57,3 +57,18 @@ def admin_dealer_trust(store, user, data):
 def admin_anomaly_assessment(store, user, data):
     data = core.require_dict(data or {})
     return anomaly.assess_posts(store.recent("posts", anomaly.SAMPLE_LIMIT), core.now_ms())
+
+
+
+def admin_geospatial_clusters(store, user, data):
+    """Admin-only coarse market clusters, built only from explicitly opted-in users."""
+    data = core.require_dict(data or {})
+    _begin(store, user)
+    posts = store.recent("posts", 500)
+    locations = {}
+    # Bound location reads to the distinct authors in the sampled post window.
+    for post in posts if isinstance(posts, list) else []:
+        uid = post.get("uid") if isinstance(post, dict) else None
+        if isinstance(uid, str) and uid and uid not in locations:
+            locations[uid] = store.get("nearbyLocations/" + uid)
+    return geospatial.cluster_market(posts, locations, min_users=3, max_clusters=25)
