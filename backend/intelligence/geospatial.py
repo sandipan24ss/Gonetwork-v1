@@ -6,7 +6,7 @@ VALID_GEOHASH = set("0123456789bcdefghjkmnpqrstuvwxyz")
 def cluster_market(posts, locations, min_users=3, max_clusters=25):
     """Aggregate recent listings by coarse geohash cell; never return user IDs or coordinates."""
     clusters = {}
-    for post in posts if isinstance(posts, list) else []:
+    post_rows = posts.values() if isinstance(posts, dict) else posts if isinstance(posts, list) else []\n    for post in post_rows:
         if not isinstance(post, dict):
             continue
         uid = post.get("uid")
@@ -52,5 +52,5 @@ def cluster_market(posts, locations, min_users=3, max_clusters=25):
         "clusters": results[:max_clusters],
         "count": min(len(results), max_clusters),
         "privacy": {"minimumDistinctUsers": min_users, "coordinatesReturned": False, "userIdsReturned": False},
-        "sampledListings": len(posts) if isinstance(posts, list) else 0,
+        "sampledListings": len(posts) if isinstance(posts, (list, dict)) else 0,
     }
