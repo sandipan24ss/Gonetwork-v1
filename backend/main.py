@@ -99,6 +99,7 @@ ROUTES = {
     "/api/admin/delete-post": dealer.admin_delete_post,
     "/api/admin/users": dealer.admin_users,
     "/api/admin/fraud-assessment": dealer.admin_fraud_assessment,
+    "/api/admin/anomaly-assessment": intelligence_service.admin_anomaly_assessment,
     "/api/admin/dealer-trust-assessment": intelligence_service.admin_dealer_trust,
     "/api/admin/delete-user": dealer.admin_delete_user,
     "/api/admin/reports": dealer.admin_reports,
