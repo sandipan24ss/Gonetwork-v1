@@ -7,12 +7,12 @@ NOW = 1_800_000_000_000
 def test_price_deviation_requires_six_category_comparables():
     posts = {
         f"p{i}": {"type": "Dealer", "uid": f"u{i}", "category": "Food",
-                  "product": f"Product {i}", "targetPriceValue": 1000,
+                  "product": "Rice 25kg", "targetPriceValue": 1000,
                   "created": NOW - 1000}
         for i in range(6)
     }
     posts["outlier"] = {"type": "Dealer", "uid": "sellerX", "category": "Food",
-                        "product": "Product X", "targetPriceValue": 100000,
+                        "product": "Rice 25kg", "targetPriceValue": 100000,
                         "created": NOW - 1000}
     result = assess_posts(posts, NOW)
     row = next(x for x in result["anomalies"] if x["postId"] == "outlier")
