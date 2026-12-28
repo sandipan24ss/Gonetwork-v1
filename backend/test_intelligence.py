@@ -145,7 +145,7 @@ def test_listing_pipeline_flags_extreme_advertised_price_only_with_minimum_sampl
 def test_listing_pipeline_does_not_flag_price_without_enough_comparables():
     posts = {
         str(i): {"type": "Dealer", "product": "Rice 25kg", "category": "Food",
-                 "location": "Mal", "targetPriceValue": 1000}
+                 "location": "Alipurduar", "targetPriceValue": 1000}
         for i in range(4)
     }
     result = verify_listing(MemoryStore({"posts": posts}), _clean_listing(price=100000))
