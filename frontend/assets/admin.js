@@ -38,6 +38,9 @@ const el = {
   fraudCheckButton: $("fraudCheckButton"),
   fraudStatus: $("fraudStatus"),
   fraudResult: $("fraudResult"),
+  geoClusterButton: $("refreshGeoClusters"),
+  geoClusterStatus: $("geoClusterStatus"),
+  geoClusters: $("geoClusters"),
   statusFilter: $("statusFilter"),
   whoAmI: $("whoAmI"),
   nearbyMigrationButton: $("rebuildNearbyIndex"),
@@ -211,7 +214,7 @@ function showDashboard() {
 }
 
 async function loadAll() {
-  await Promise.all([loadStats(), loadApplications(), loadReports(), loadPosts(), loadUsers()]);
+  await Promise.all([loadStats(), loadApplications(), loadReports(), loadPosts(), loadUsers(), loadGeoClusters()]);
 }
 
 /* The tab came back (or the browser came back online): the dashboard numbers were read once and
@@ -515,6 +518,51 @@ el.posts?.addEventListener("click", async (event) => {
   }
 });
 
+
+/* ---------- privacy-preserving geospatial market clusters ---------- */
+el.geoClusterButton?.addEventListener("click", loadGeoClusters);
+
+async function loadGeoClusters() {
+  if (!el.geoClusters) return;
+  busy(el.geoClusters, true);
+  if (el.geoClusterButton) el.geoClusterButton.disabled = true;
+  el.geoClusterStatus.textContent = "Aggregating recent opted-in market activity…";
+  try {
+    const data = await api("/admin/geospatial-clusters", {});
+    const rows = Array.isArray(data.clusters) ? data.clusters : [];
+    const sample = Number(data.sampledListings) || 0;
+    el.geoClusterStatus.textContent =
+      rows.length + " qualifying clusters from " + sample +
+      " sampled listings. Minimum distinct users per cell: " +
+      (Number(data.privacy?.minimumDistinctUsers) || 3) + ".";
+    el.geoClusters.innerHTML = rows.length
+      ? rows.map((row) => {
+          const categories = Array.isArray(row.topCategories) ? row.topCategories : [];
+          const categoryText = categories.length
+            ? categories.map((item) => esc(item.category) + " (" + (Number(item.count) || 0) + ")").join(", ")
+            : "No category breakdown";
+          const gap = Number(row.demandSupplyGap) || 0;
+          const gapLabel = gap > 0 ? gap + " more buyer listings" : gap < 0 ? Math.abs(gap) + " more dealer listings" : "Balanced listing counts";
+          return `<article class="geo-cluster-card">
+            <div class="geo-cluster-top"><strong>Cell ${esc(row.cell || "—")}</strong><span>${Number(row.userCount) || 0} distinct users</span></div>
+            <div class="geo-cluster-metrics">
+              <div><strong>${Number(row.buyerDemand) || 0}</strong><span>Buyer demand</span></div>
+              <div><strong>${Number(row.dealerSupply) || 0}</strong><span>Dealer supply</span></div>
+              <div><strong>${Number(row.listingCount) || 0}</strong><span>Listings</span></div>
+            </div>
+            <p class="listing-meta">${esc(gapLabel)}</p>
+            <p class="listing-meta">Top categories: ${categoryText}</p>
+          </article>`;
+        }).join("")
+      : '<p class="feed-note">No cells currently meet the privacy threshold.</p>';
+  } catch (error) {
+    el.geoClusterStatus.textContent = "Could not load market clusters: " + (error.message || "please try again");
+    el.geoClusters.replaceChildren();
+  } finally {
+    busy(el.geoClusters, false);
+    if (el.geoClusterButton) el.geoClusterButton.disabled = false;
+  }
+}
 
 /* ---------- explainable fraud-risk review ---------- */
 el.fraudForm?.addEventListener("submit", async (event) => {
