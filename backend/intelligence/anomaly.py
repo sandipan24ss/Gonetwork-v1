@@ -2,6 +2,7 @@
 import difflib
 import math
 import statistics
+import re
 from collections import Counter, defaultdict
 
 SAMPLE_LIMIT = 500
@@ -10,12 +11,12 @@ DAY_MS = 86_400_000
 
 
 def _normal(value):
-    return " ".join(str(value or "").casefold().split())
+    return " ".join(re.findall(r"[a-z0-9]+", str(value or "").casefold()))
 
 
 def _similar(left, right):
     a, b = _normal(left), _normal(right)
-    return bool(a and b) and difflib.SequenceMatcher(None, a, b).ratio() >= 0.95
+    return bool(a and b) and difflib.SequenceMatcher(None, a, b).ratio() >= 0.90
 
 
 def _price(value):
