@@ -2,6 +2,7 @@
 import core
 from intelligence import group_optimization
 from intelligence import market
+from intelligence import anomaly
 
 
 def _begin(store, user):
@@ -51,3 +52,8 @@ def admin_dealer_trust(store, user, data):
     reports = store.recent("moderationReports", market.SAMPLE_LIMIT)
     dealer_row = store.get("dealers/" + target)
     return market.dealer_trust_assessment(target, dealer_row, posts, reports)
+
+
+def admin_anomaly_assessment(store, user, data):
+    data = core.require_dict(data or {})
+    return anomaly.assess_posts(store.recent("posts", anomaly.SAMPLE_LIMIT), core.now_ms())
