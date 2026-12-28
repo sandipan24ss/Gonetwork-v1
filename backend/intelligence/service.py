@@ -68,7 +68,7 @@ def admin_geospatial_clusters(store, user, data):
     posts = store.recent("posts", 500)
     locations = {}
     # Bound location reads to the distinct authors in the sampled post window.
-    for post in posts if isinstance(posts, list) else []:
+    post_rows = posts.values() if isinstance(posts, dict) else posts if isinstance(posts, list) else []\n    for post in post_rows:
         uid = post.get("uid") if isinstance(post, dict) else None
         if isinstance(uid, str) and uid and uid not in locations:
             locations[uid] = store.get("nearbyLocations/" + uid)
