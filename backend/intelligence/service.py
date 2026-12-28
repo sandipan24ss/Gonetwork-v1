@@ -3,6 +3,7 @@ import core
 from intelligence import group_optimization
 from intelligence import market
 from intelligence import anomaly
+from intelligence import geospatial
 
 
 def _begin(store, user):
