@@ -1,4 +1,4 @@
-import geospatial
+from intelligence import geospatial
 
 
 def test_geospatial_clusters_aggregate_only_opted_in_users_and_hide_identifiers():
