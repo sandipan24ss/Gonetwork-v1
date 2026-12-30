@@ -91,7 +91,7 @@ def recommend(uid, posts, filters=None, now_ms=0):
             reasons.append("location_match")
         if freshness >= 0.5:
             reasons.append("recent_listing")
-        if not reasons or score < 12:
+        if not (product_fit >= 0.25 or category_fit or location_fit) or score < 12:
             continue
         price_value = post.get("targetPriceValue")
         try:
