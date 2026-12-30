@@ -89,8 +89,8 @@ def analyse_structure(graph):
             "average": round(sum(degrees) / len(degrees), 2) if degrees else 0,
         },
         "structuralPatterns": {
-            "userPostGroupPaths": len(user_post_group),
-            "userPostReportPaths": len(user_post_report),
+            "userPostGroupPaths": user_post_group,
+            "userPostReportPaths": user_post_report,
             "dealerPostLinks": len(dealer_post),
         },
         "truncated": bool(graph.get("truncated")) or len(raw_nodes) > MAX_GRAPH_NODES or len(raw_edges) > MAX_GRAPH_EDGES,
