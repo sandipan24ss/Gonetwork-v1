@@ -275,8 +275,8 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
         "openReportsForListing": open_reports,
         "accountRiskScore": account_score,
         "dealerTrustScore": trust_score,
-        "dealerStatus": (store.get("dealers/" + target_uid) or {}).get("status")
-            if isinstance(store.get("dealers/" + target_uid), dict) else "unknown",
+        "dealerStatus": dealers.get(target_uid, {}).get("status")
+            if isinstance(dealers.get(target_uid), dict) else "unknown",
         "verifiedDealerListings": sum(
             1 for row in posts.values() if isinstance(row, dict)
             and row.get("uid") == target_uid and row.get("type") == "Dealer"
