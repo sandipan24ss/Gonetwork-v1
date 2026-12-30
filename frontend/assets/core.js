@@ -484,6 +484,21 @@ export async function api(path, body, options = {}) {
   return data;
 }
 
+/* Read-only API calls may be triggered twice by overlapping lifecycle/auth callbacks. Share only
+   the in-flight promise; never cache a completed response, so the next explicit refresh is fresh. */
+const inFlightReads = new Map();
+export function apiRead(path, body = {}, options = {}) {
+  const uid = auth.currentUser?.uid || "guest";
+  const key = [uid, path, JSON.stringify(body || {}), options.timeoutMs || ""].join("|");
+  const existing = inFlightReads.get(key);
+  if (existing) return existing;
+  const request = api(path, body, options).finally(() => {
+    if (inFlightReads.get(key) === request) inFlightReads.delete(key);
+  });
+  inFlightReads.set(key, request);
+  return request;
+}
+
 /* One POST of raw bytes with a 0-100 progress callback. Resolves to the parsed JSON, rejects with
    the same friendly messages api() uses. */
 function uploadWithProgress(url, raw, token, options) {
