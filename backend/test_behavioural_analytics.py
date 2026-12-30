@@ -29,8 +29,8 @@ def test_analytics_compares_rolling_windows_and_ignores_unknown_events():
     records = [
         {
             "current": {"schemaVersion": 1, "type": "listing.created", "actor": "u1", "timestamp": ms(29)},
-            "old1": {"schemaVersion": 1, "type": "group.joined", "actor": "u2", "timestamp": ms(1)},
-            "old2": {"schemaVersion": 1, "type": "unsupported.event", "actor": "u3", "timestamp": ms(2)},
+            "old1": {"schemaVersion": 1, "type": "group.joined", "actor": "u2", "timestamp": ms(30) - 31 * 86_400_000},
+            "old2": {"schemaVersion": 1, "type": "unsupported.event", "actor": "u3", "timestamp": ms(30) - 32 * 86_400_000},
             "bad": {"schemaVersion": 1, "type": "group.joined", "actor": "u4", "timestamp": "bad"},
         }
     ]
