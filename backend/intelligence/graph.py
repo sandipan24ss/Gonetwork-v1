@@ -35,22 +35,29 @@ def build_graph(snapshot, max_nodes=MAX_NODES, max_edges=MAX_EDGES):
     if not isinstance(snapshot, dict):
         snapshot = {}
     nodes, edges, seen_edges = {}, [], set()
+    cap_hits = {"nodes": False, "edges": False}
 
     def add_node(kind, key, label=None):
         key = _clean(str(key))
         if not key:
             return None
         node_id = kind + ":" + key
-        if node_id not in nodes and len(nodes) < max_nodes:
-            nodes[node_id] = {"id": node_id, "type": kind, "label": _clean(label) or key}
+        if node_id not in nodes:
+            if len(nodes) < max_nodes:
+                nodes[node_id] = {"id": node_id, "type": kind, "label": _clean(label) or key}
+            else:
+                cap_hits["nodes"] = True
         return node_id if node_id in nodes else None
 
     def add_edge(source, target, relation):
-        if source in nodes and target in nodes and len(edges) < max_edges:
+        if source in nodes and target in nodes:
             item = (source, target, relation)
             if item not in seen_edges:
-                seen_edges.add(item)
-                edges.append({"from": source, "to": target, "type": relation})
+                if len(edges) < max_edges:
+                    seen_edges.add(item)
+                    edges.append({"from": source, "to": target, "type": relation})
+                else:
+                    cap_hits["edges"] = True
 
     collection_names = ("users", "dealers", "posts", "groupBuys", "moderationReports", "groupMembers", "interests")
     source_truncated = any(
@@ -140,8 +147,17 @@ def build_graph(snapshot, max_nodes=MAX_NODES, max_edges=MAX_EDGES):
         if location:
             add_edge(add_node("user", uid), add_node("location", location), "based_in")
 
+    reasons = []
+    if source_truncated:
+        reasons.append("source_collection_limit")
+    if nested_truncated:
+        reasons.append("nested_relationship_limit")
+    if cap_hits["nodes"] or len(nodes) >= max_nodes:
+        reasons.append("node_limit")
+    if cap_hits["edges"] or len(edges) >= max_edges:
+        reasons.append("edge_limit")
     return {"nodes": list(nodes.values()), "edges": edges,
-            "truncated": source_truncated or nested_truncated or len(nodes) >= max_nodes or len(edges) >= max_edges,
+            "truncated": bool(reasons), "truncationReasons": reasons,
             "limits": {"nodes": max_nodes, "edges": max_edges}}
 
 
