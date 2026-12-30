@@ -47,6 +47,7 @@ import {
 
 /* ---------- STATE ---------- */
 let posts = []; // latest posts from Firebase
+let recommendedItems = []; // bounded content-based recommendations
 let postsLoaded = false;
 let postsLoading = false; // true while the live listener has not answered yet
 let postsFromCache = false; // true only when the slow-network fallback is on screen
@@ -125,6 +126,8 @@ function serverCount(post) {
     ? Object.keys(post.interests).length
     : 0;
 }
+function findPost(id) { return posts.find((item) => item.id === id) || recommendedItems.map((item) => item.post).find((item) => item.id === id); }
+
 function serverInterested(post) {
   return !!(user && post.interests && post.interests[user.uid]);
 }
@@ -374,6 +377,7 @@ watchAuth((current) => {
   profileFailed = false;
   clearTimeout(profileTimer);
   if (current) {
+    loadRecommendations();
     /* The profile row is a second, independent read. It had no deadline, so a silent database
        left the three shimmer lines on the Profile tab for ever. */
     profileTimer = setTimeout(() => {
@@ -429,6 +433,8 @@ watchAuth((current) => {
     );
   } else {
     showingMyPosts = false;
+    recommendedItems = [];
+    renderRecommendations();
   }
   renderProfile();
   renderFeed();
@@ -706,7 +712,7 @@ async function loadMore(arg, button) {
 
 /* ---------- INTEREST (saved in Firebase, needs login) ---------- */
 async function toggleInterest(id) {
-  const post = posts.find((item) => item.id === id);
+  const post = findPost(id);
   if (!post) return;
   if (!user) {
     openAuth("Log in to show interest in a post.", () => toggleInterest(id));
@@ -766,7 +772,7 @@ function startConversation(postId, button) {
     openAuth("Log in to message this person.", () => startConversation(postId, button));
     return;
   }
-  const post = posts.find((item) => item.id === postId);
+  const post = findPost(postId);
   if (!post) return;
   if (isOwn(post)) {
     toast("This is your own post.");
