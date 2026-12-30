@@ -532,6 +532,9 @@ el.listingForm?.addEventListener("submit", async (event) => {
     if (editingId) {
       await api("/post/edit", {
         id: editingId,
+        product: body.product,
+        category: body.category,
+        location: body.location,
         details: body.details,
         price: body.price,
         images: body.images,
