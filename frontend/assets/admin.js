@@ -38,6 +38,11 @@ const el = {
   fraudCheckButton: $("fraudCheckButton"),
   fraudStatus: $("fraudStatus"),
   fraudResult: $("fraudResult"),
+  decisionForm: $("decisionForm"),
+  decisionListingId: $("decisionListingId"),
+  decisionButton: $("decisionButton"),
+  decisionStatus: $("decisionStatus"),
+  decisionResult: $("decisionResult"),
   geoClusterButton: $("refreshGeoClusters"),
   geoClusterStatus: $("geoClusterStatus"),
   geoClusters: $("geoClusters"),
@@ -563,6 +568,58 @@ async function loadGeoClusters() {
     if (el.geoClusterButton) el.geoClusterButton.disabled = false;
   }
 }
+
+
+/* ---------- automated decision support (no automatic action) ---------- */
+el.decisionForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const listingId = el.decisionListingId.value.trim();
+  if (!listingId || listingId.length > 128) {
+    el.decisionStatus.textContent = "Enter a valid listing ID.";
+    el.decisionListingId.focus();
+    return;
+  }
+  el.decisionButton.disabled = true;
+  el.decisionButton.textContent = "Assessing…";
+  el.decisionStatus.textContent = "Combining verification and risk signals…";
+  el.decisionResult.replaceChildren();
+  try {
+    const data = await api("/admin/decision-assessment", { listingId });
+    const names = {
+      approve_candidate: "Approve candidate",
+      manual_review: "Manual review required",
+      reject_candidate: "Reject candidate",
+    };
+    const reasonNames = {
+      DETERMINISTIC_RULE_FAILURE: "A deterministic listing rule failed",
+      VERIFICATION_DATA_MISSING: "Verification data is missing",
+      HIGH_PRIORITY_ANOMALY: "A high-priority anomaly was detected",
+      HIGH_ACCOUNT_RISK_SIGNALS: "Elevated account risk signals were found",
+      LISTING_CHECKS_REQUIRE_REVIEW: "Listing checks require human review",
+      ELEVATED_ACCOUNT_RISK_SIGNALS: "Account risk signals need review",
+      OPEN_LISTING_REPORTS: "The listing has open reports",
+      LOW_DEALER_TRUST_INDICATOR: "Dealer trust indicator is low",
+      CHECKS_PASSED_WITH_NO_ELEVATED_SIGNALS: "Checks passed with no elevated signals",
+    };
+    const reasons = Array.isArray(data.reasons) ? data.reasons : [];
+    const markup = reasons.map(code => `<li>${esc(reasonNames[code] || "Additional review signal")}</li>`).join("");
+    el.decisionResult.innerHTML = `<article class="fraud-result">
+      <div class="fraud-score">
+        <div><span class="listing-meta">Recommended outcome</span><strong class="decision-outcome">${esc(names[data.recommendation] || "Manual review required")}</strong></div>
+        <span class="fraud-level fraud-${data.priority === "urgent" || data.priority === "high" ? "high" : data.priority === "normal" ? "medium" : "low"}">${esc(data.priority || "normal")} priority</span>
+      </div>
+      <p class="listing-meta">Confidence: ${esc(data.confidence || "medium")} · Verification: ${esc(data.inputs?.verificationStatus || "unknown")} · Account risk: ${Number(data.inputs?.accountRiskScore) || 0}/100</p>
+      <h3>Decision reasons</h3><ul class="fraud-signals">${markup || "<li>No additional signals.</li>"}</ul>
+      <p class="fraud-disclaimer">${esc(data.disclaimer || "Admin review is required. No automatic action was taken.")}</p>
+    </article>`;
+    el.decisionStatus.textContent = "Decision assessment complete.";
+  } catch (error) {
+    el.decisionStatus.textContent = "Assessment unavailable: " + (error.message || "please try again");
+  } finally {
+    el.decisionButton.disabled = false;
+    el.decisionButton.textContent = "Assess decision";
+  }
+});
 
 /* ---------- explainable fraud-risk review ---------- */
 el.fraudForm?.addEventListener("submit", async (event) => {
