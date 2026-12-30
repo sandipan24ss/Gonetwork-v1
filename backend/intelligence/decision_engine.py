@@ -33,11 +33,13 @@ def decide_listing(verification, fraud_score=0, anomaly_priority=None,
             reasons.append("HIGH_PRIORITY_ANOMALY")
         if fraud_score >= 40:
             reasons.append("HIGH_ACCOUNT_RISK_SIGNALS")
-    elif status == "review_required" or fraud_score >= 20 or open_reports > 0 or (trust is not None and trust <= 40):
+    elif status == "review_required" or anomaly_priority == "review" or fraud_score >= 20 or open_reports > 0 or (trust is not None and trust <= 40):
         recommendation = "manual_review"
         priority = "normal"
         if status == "review_required":
             reasons.append("LISTING_CHECKS_REQUIRE_REVIEW")
+        if anomaly_priority == "review":
+            reasons.append("ANOMALY_REQUIRES_REVIEW")
         if fraud_score >= 20:
             reasons.append("ELEVATED_ACCOUNT_RISK_SIGNALS")
         if open_reports:
