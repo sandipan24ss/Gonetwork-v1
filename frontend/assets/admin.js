@@ -49,6 +49,8 @@ const el = {
   behaviourButton: $("refreshBehaviour"),
   behaviourStatus: $("behaviourStatus"),
   behaviourSummary: $("behaviourSummary"),
+  supplyDemandForm: $("supplyDemandForm"), supplyCategory: $("supplyCategory"), supplyProduct: $("supplyProduct"), supplyLocation: $("supplyLocation"), supplyDemandButton: $("supplyDemandButton"), supplyDemandStatus: $("supplyDemandStatus"), supplyDemandResult: $("supplyDemandResult"),
+  decisionForm: $("decisionForm"), decisionListingId: $("decisionListingId"), decisionButton: $("decisionButton"), decisionStatus: $("decisionStatus"), decisionResult: $("decisionResult"),
   statusFilter: $("statusFilter"),
   whoAmI: $("whoAmI"),
   nearbyMigrationButton: $("rebuildNearbyIndex"),
@@ -605,6 +607,45 @@ async function loadBehaviouralAnalytics() {
     if (el.behaviourButton) el.behaviourButton.disabled = false;
   }
 }
+
+/* ---------- supply-demand market outlook ---------- */
+el.supplyDemandForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const filters = {category:el.supplyCategory.value.trim(),product:el.supplyProduct.value.trim(),location:el.supplyLocation.value.trim()};
+  if (filters.product && filters.product.length < 2) { el.supplyDemandStatus.textContent="Product must be at least two characters."; el.supplyProduct.focus(); return; }
+  el.supplyDemandButton.disabled=true; el.supplyDemandButton.textContent="Calculating…";
+  el.supplyDemandStatus.textContent="Comparing buyer and dealer listing history…"; el.supplyDemandResult.replaceChildren();
+  try {
+    const data=await api("/market/supply-demand-prediction",filters), current=data.current||{}, previous=data.previous||{}, forecast=data.directionalNext30DayEstimate||{};
+    el.supplyDemandResult.innerHTML=`<article class="supply-demand-result"><div class="supply-demand-grid">
+      <div><span>Current buyer demand</span><strong>${Number(current.buyerDemandListings)||0}</strong></div><div><span>Current dealer supply</span><strong>${Number(current.dealerSupplyListings)||0}</strong></div>
+      <div><span>Previous buyer demand</span><strong>${Number(previous.buyerDemandListings)||0}</strong></div><div><span>Previous dealer supply</span><strong>${Number(previous.dealerSupplyListings)||0}</strong></div>
+      </div><p><strong>Outlook:</strong> ${esc(String(data.balance||"unknown").replaceAll("_"," "))}</p>
+      <p class="listing-meta">Demand: ${esc(data.trends?.demand||"unknown")} · Supply: ${esc(data.trends?.supply||"unknown")} · Confidence: ${esc(data.confidence||"low")}</p>
+      <p class="listing-meta">Directional next 30 days: ${Number(forecast.buyerDemandListings)||0} buyer posts, ${Number(forecast.dealerSupplyListings)||0} dealer listings, gap ${Number(forecast.gap)||0}.</p>
+      <p class="fraud-disclaimer">${esc(data.disclaimer||"Directional estimate only; not a guarantee.")}</p></article>`;
+    el.supplyDemandStatus.textContent="Analysis complete · "+(Number(data.sampleCount)||0)+" matching records sampled.";
+  } catch(error) { el.supplyDemandStatus.textContent="Could not calculate outlook: "+(error.message||"please try again"); }
+  finally { el.supplyDemandButton.disabled=false; el.supplyDemandButton.textContent="Calculate outlook"; }
+});
+
+/* ---------- automated decision support (no automatic action) ---------- */
+el.decisionForm?.addEventListener("submit",async(event)=>{
+  event.preventDefault(); const listingId=el.decisionListingId.value.trim();
+  if(!listingId||listingId.length>128){el.decisionStatus.textContent="Enter a valid listing ID.";el.decisionListingId.focus();return;}
+  el.decisionButton.disabled=true;el.decisionButton.textContent="Assessing…";el.decisionStatus.textContent="Combining verification and risk signals…";el.decisionResult.replaceChildren();
+  try{
+    const data=await api("/admin/decision-assessment",{listingId});
+    const names={approve_candidate:"Approve candidate",manual_review:"Manual review required",reject_candidate:"Reject candidate"};
+    const reasonNames={DETERMINISTIC_RULE_FAILURE:"A deterministic listing rule failed",VERIFICATION_DATA_MISSING:"Verification data is missing",HIGH_PRIORITY_ANOMALY:"A high-priority anomaly was detected",HIGH_ACCOUNT_RISK_SIGNALS:"Elevated account risk signals were found",LISTING_CHECKS_REQUIRE_REVIEW:"Listing checks require human review",ELEVATED_ACCOUNT_RISK_SIGNALS:"Account risk signals need review",OPEN_LISTING_REPORTS:"The listing has open reports",LOW_DEALER_TRUST_INDICATOR:"Dealer trust indicator is low",CHECKS_PASSED_WITH_NO_ELEVATED_SIGNALS:"Checks passed with no elevated signals",ANOMALY_REQUIRES_REVIEW:"An anomaly needs human review"};
+    const reasons=Array.isArray(data.reasons)?data.reasons:[], markup=reasons.map(code=>`<li>${esc(reasonNames[code]||"Additional review signal")}</li>`).join("");
+    el.decisionResult.innerHTML=`<article class="fraud-result"><div class="fraud-score"><div><span class="listing-meta">Recommended outcome</span><strong class="decision-outcome">${esc(names[data.recommendation]||"Manual review required")}</strong></div><span class="fraud-level fraud-${data.priority==="urgent"||data.priority==="high"?"high":data.priority==="normal"?"medium":"low"}">${esc(data.priority||"normal")} priority</span></div>
+      <p class="listing-meta">Confidence: ${esc(data.confidence||"medium")} · Verification: ${esc(data.inputs?.verificationStatus||"unknown")} · Account risk: ${Number(data.inputs?.accountRiskScore)||0}/100</p>
+      <h3>Decision reasons</h3><ul class="fraud-signals">${markup||"<li>No additional signals.</li>"}</ul><p class="fraud-disclaimer">${esc(data.disclaimer||"Admin review is required. No automatic action was taken.")}</p></article>`;
+    el.decisionStatus.textContent="Decision assessment complete.";
+  }catch(error){el.decisionStatus.textContent="Assessment unavailable: "+(error.message||"please try again");}
+  finally{el.decisionButton.disabled=false;el.decisionButton.textContent="Assess decision";}
+});
 /* ---------- explainable fraud-risk review ---------- */
 el.fraudForm?.addEventListener("submit", async (event) => {
   event.preventDefault();

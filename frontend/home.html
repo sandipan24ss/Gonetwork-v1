@@ -71,6 +71,10 @@
     <button class="category-btn" data-action="setCategory" data-arg="Other">Others</button>
   </div>
 
+  <section class="recommendations-panel" id="recommendationsPanel" hidden aria-labelledby="recommendationsTitle">
+    <div class="recommendations-heading"><div><h2 id="recommendationsTitle">Recommended for you</h2><p id="recommendationsNote" class="feed-note">Based on listings you've shown interest in.</p></div><button type="button" class="recommendations-refresh" id="refreshRecommendations">Refresh</button></div>
+    <div id="recommendationsFeed" class="recommendations-feed" aria-live="polite"></div>
+  </section>
   <div class="feed" id="feed" aria-busy="true"><div class="skel-stack"><div class="skel-card" aria-hidden="true"><span class="skel skel-title"></span><span class="skel skel-line"></span><span class="skel skel-line" style="width:80%"></span></div><div class="skel-card" aria-hidden="true"><span class="skel skel-title"></span><span class="skel skel-line"></span><span class="skel skel-line" style="width:70%"></span></div></div></div>
 </section>
 

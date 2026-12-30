@@ -5,6 +5,10 @@ from intelligence import group_optimization
 from intelligence import market
 from intelligence import anomaly
 from intelligence import geospatial
+from intelligence import recommendations
+from intelligence import supply_demand
+from intelligence import decision_engine
+from intelligence import fraud
 from intelligence import behavioural
 from intelligence import transaction_risk
 
@@ -109,3 +113,51 @@ def admin_behavioural_analytics(store, user, data):
             )[-behavioural.MAX_EVENTS_PER_DAY:]
         records.append(rows)
     return behavioural.analyse_events(records, now)
+
+
+def listing_recommendations(store, user, data):
+    """Authenticated content-based recommendations from saved interests and optional filters."""
+    data = core.require_dict(data or {})
+    _begin(store, user)
+    product = core.text(data.get("product"), "Product name", min_len=2, max_len=80, required=False)
+    category = core.text(data.get("category"), "Category", max_len=60, required=False)
+    location = core.text(data.get("location"), "Location", max_len=80, required=False)
+    return recommendations.recommend(user["uid"], store.recent("posts", recommendations.SAMPLE_LIMIT),
+        {"product": product, "category": category, "location": location}, core.now_ms())
+
+
+def supply_demand_prediction(store, user, data):
+    """Authenticated directional market balance estimate from recent listing samples."""
+    data = core.require_dict(data or {})
+    _begin(store, user)
+    category = core.text(data.get("category"), "Category", max_len=60, required=False)
+    product = core.text(data.get("product"), "Product name", min_len=2, max_len=80, required=False)
+    location = core.text(data.get("location"), "Location", max_len=80, required=False)
+    return supply_demand.predict(store.recent("posts", supply_demand.SAMPLE_LIMIT), category, product, location, core.now_ms())
+
+
+def admin_decision_assessment(store, user, data):
+    """Combine listing verification and existing risk signals into an admin-only recommendation."""
+    data = core.require_dict(data or {})
+    listing_id = core.key(data.get("listingId"), "Listing")
+    post = store.get("posts/" + listing_id)
+    if not isinstance(post, dict):
+        raise core.NotFound("Listing not found.")
+    posts = store.recent("posts", 500)
+    reports = store.recent("moderationReports", 500)
+    uid = post.get("uid") if isinstance(post.get("uid"), str) else ""
+    account_risk = fraud.assess_user(uid, posts, reports, core.now_ms()) if uid else {"score": 0}
+    anomaly_result = anomaly.assess_posts(posts, core.now_ms())
+    anomaly_row = next((row for row in anomaly_result.get("anomalies", []) if row.get("postId") == listing_id), None)
+    listing_reports = sum(1 for row in (reports.values() if isinstance(reports, dict) else [])
+        if isinstance(row, dict) and row.get("postId") == listing_id and row.get("status") == "open")
+    trust_score = None
+    if post.get("type") == "Dealer" and uid:
+        dealer_row = store.get("dealers/" + uid)
+        trust_score = market.dealer_trust_assessment(uid, dealer_row, posts, reports).get("score")
+    verification = store.get("listingChecks/" + listing_id)
+    if not isinstance(verification, dict):
+        verification = {"status": post.get("verificationStatus", "unknown")}
+    result = decision_engine.decide_listing(verification, account_risk.get("score", 0),
+        anomaly_row.get("priority") if isinstance(anomaly_row, dict) else None, trust_score, listing_reports)
+    return {"listingId": listing_id, **result}
