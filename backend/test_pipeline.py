@@ -14,7 +14,7 @@ def test_pipeline_combines_available_analyzers_with_explainable_weights():
     })
     assert result["analyzerCount"] == 5
     assert result["analyzersRun"] == ["listing_verification", "account_risk", "anomaly",
-                                      "dealer_trust", "open_reports"]
+                                      "open_reports", "dealer_trust"]
     assert 0 <= result["score"] <= 100
     assert result["verdict"] == "manual_review"
     assert result["signals"][0]["analyzer"] == "listing_verification"
