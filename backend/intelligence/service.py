@@ -4,6 +4,7 @@ from intelligence import group_optimization
 from intelligence import market
 from intelligence import anomaly
 from intelligence import geospatial
+from intelligence import transaction_risk
 
 
 def _begin(store, user):
@@ -74,3 +75,13 @@ def admin_geospatial_clusters(store, user, data):
         if isinstance(uid, str) and uid and uid not in locations:
             locations[uid] = store.get("nearbyLocations/" + uid)
     return geospatial.cluster_market(posts, locations, min_users=3, max_clusters=25)
+
+def admin_transaction_risk_assessment(store, user, data):
+    """Admin-only lifecycle consistency assessment for one group buy."""
+    data = core.require_dict(data or {})
+    group_id = core.key(data.get("groupId"), "Group")
+    group = store.get("groupBuys/" + group_id)
+    if not isinstance(group, dict):
+        raise core.NotFound("Group buy not found.")
+    members = store.get("groupMembers/" + group_id)
+    return transaction_risk.assess_group(group_id, group, members, core.now_ms())

@@ -131,3 +131,9 @@
   .geo-cluster-metrics { justify-content: flex-start; }
   .geo-cluster-metrics > div { flex: 1 1 28%; }
 }
+
+#transactionRiskForm { margin-bottom: .5rem; }
+#transactionRiskResult { margin-top: 1rem; }
+@media (prefers-reduced-motion: reduce) {
+  #transactionRiskForm *, #transactionRiskResult * { transition: none !important; }
+}
