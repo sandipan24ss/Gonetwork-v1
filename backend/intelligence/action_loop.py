@@ -51,7 +51,7 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
     import core
     from intelligence import anomaly, behavioural, fraud, geospatial, group_optimization
     from intelligence import graph, market, pipeline, recommendations, structural
-    from intelligence import supply_demand, transaction_risk, decision_engine
+    from intelligence import supply_demand, transaction_risk, decision_engine, listing as listing_intelligence, rules
 
     now = core.now_ms() if now_ms is None else now_ms
     results = {}
@@ -104,6 +104,27 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
     supply_result = run("supply_demand", lambda: supply_demand.predict(posts, now_ms=now))
 
     target_post = store.get("posts/" + listing_id) if isinstance(listing_id, str) and listing_id else None
+    if isinstance(target_post, dict):
+        clean_listing = {
+            "product": target_post.get("product"), "category": target_post.get("category"),
+            "location": target_post.get("location"), "details": target_post.get("details"),
+            "price": target_post.get("targetPriceValue"),
+        }
+        run("listing_verification", lambda: listing_intelligence.verify_listing(
+            store, clean_listing, listing_type=target_post.get("type", "Buyer"),
+            dealer_approved=target_post.get("verified") is True, exclude_post_id=listing_id,
+        ))
+    else:
+        run("listing_verification", lambda: {"available": False, "status": "not_applicable"})
+    group_rule_results = []
+    for group_id, group in list(groups.items())[:300]:
+        if isinstance(group, dict):
+            rule = rules.evaluate_group(
+                group.get("minMembers"), group.get("maxMembers"),
+                group.get("deadlineDays", 1), group.get("targetPriceValue"),
+            )
+            group_rule_results.append({"groupId": str(group_id), "allowed": rule.allowed, "code": rule.code})
+    results["group_rules"] = group_rule_results
     product = target_post.get("product") if isinstance(target_post, dict) else "marketplace"
     category = target_post.get("category") if isinstance(target_post, dict) else None
     location = target_post.get("location") if isinstance(target_post, dict) else None
@@ -208,8 +229,9 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
 
     required = [
         "account_fraud", "anomaly_detection", "dealer_trust", "relationship_graph",
-        "structural_analysis", "recommendations", "supply_demand", "price_intelligence",
-        "group_opportunities", "group_lifecycle", "geospatial_clusters", "behavioural_analytics",
+        "structural_analysis", "listing_verification", "group_rules", "recommendations",
+        "supply_demand", "price_intelligence", "group_opportunities", "group_lifecycle",
+        "geospatial_clusters", "behavioural_analytics",
         "decision_support", "unified_pipeline",
     ]
     completed = [name for name in required if name in results]
