@@ -122,13 +122,13 @@ function myName() {
   return profile.name || user.displayName || (user.email ? user.email.split("@")[0] : "User");
 }
 function serverCount(post) {
-  return post.interests && typeof post.interests === "object"
-    ? Object.keys(post.interests).length
-    : 0;
+  if (Number.isFinite(Number(post.interestCount))) return Math.max(0, Number(post.interestCount));
+  return post.interests && typeof post.interests === "object" ? Object.keys(post.interests).length : 0;
 }
 function findPost(id) { return posts.find((item) => item.id === id) || recommendedItems.map((item) => item.post).find((item) => item.id === id); }
 
 function serverInterested(post) {
+  if (typeof post.interestedByMe === "boolean") return post.interestedByMe;
   return !!(user && post.interests && post.interests[user.uid]);
 }
 function isInterested(post) {
@@ -776,6 +776,7 @@ async function toggleInterest(id) {
   }
   delete busy[id];
   renderFeed();
+  renderRecommendations();
   renderProfile();
 }
 
