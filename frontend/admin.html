@@ -163,6 +163,27 @@
       <p id="behaviourStatus" class="feed-note" role="status" aria-live="polite">Load aggregate activity trends.</p>
       <div id="behaviourSummary" aria-live="polite"></div>
     </section>
+    <section class="supply-demand-panel" aria-labelledby="supplyDemandTitle">
+      <h2 id="supplyDemandTitle">Supply-demand outlook</h2>
+      <p class="tracker-note">Compare buyer-post demand with dealer-listing supply across two rolling 30-day windows. These are listing counts, not completed sales or inventory units.</p>
+      <form id="supplyDemandForm" class="supply-demand-form" novalidate>
+        <div class="field"><label for="supplyCategory">Category</label><input id="supplyCategory" maxlength="60" placeholder="Optional category"></div>
+        <div class="field"><label for="supplyProduct">Product</label><input id="supplyProduct" maxlength="80" placeholder="Optional product"></div>
+        <div class="field"><label for="supplyLocation">Location</label><input id="supplyLocation" maxlength="80" placeholder="Optional location"></div>
+        <button type="submit" class="dealer-cta" id="supplyDemandButton">Calculate outlook</button>
+      </form>
+      <p id="supplyDemandStatus" class="feed-note" role="status" aria-live="polite">Enter optional filters to analyse the recent market sample.</p>
+      <div id="supplyDemandResult" aria-live="polite"></div>
+    </section>
+    <section class="decision-panel" aria-labelledby="decisionTitle">
+      <h2 id="decisionTitle">Automated decision assessment</h2>
+      <p class="tracker-note">Combines listing verification, account risk, anomaly and dealer-trust signals to suggest an admin review outcome. It never takes enforcement action.</p>
+      <form id="decisionForm" class="fraud-form" novalidate><div class="field">
+        <label for="decisionListingId">Listing ID</label><input id="decisionListingId" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Enter a listing ID" required>
+      </div><button type="submit" class="dealer-cta" id="decisionButton">Assess decision</button></form>
+      <p id="decisionStatus" class="feed-note" role="status" aria-live="polite">Enter a listing ID to get a decision recommendation.</p>
+      <div id="decisionResult" aria-live="polite"></div>
+    </section>
     <h2 style="margin-top:28px">Users</h2>
     <div id="users" aria-live="polite"></div>
   </section>
