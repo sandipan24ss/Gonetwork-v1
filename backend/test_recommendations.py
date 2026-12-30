@@ -80,6 +80,19 @@ def test_recommendations_validate_user_id():
         recommendations.recommend("", {}, now_ms=1000)
 
 
+def test_recommendations_are_deterministic_for_equal_scores_and_timestamps():
+    posts_a = {
+        "seed": _post("seller0", "Rice", interests={"viewer1": True}),
+        "z-candidate": _post("seller2", "Rice", created=990),
+        "a-candidate": _post("seller1", "Rice", created=990),
+    }
+    posts_b = dict(reversed(list(posts_a.items())))
+    first = recommendations.recommend("viewer1", posts_a, now_ms=1000)
+    second = recommendations.recommend("viewer1", posts_b, now_ms=1000)
+    assert first == second
+    assert [row["post"]["id"] for row in first["items"]] == ["a-candidate", "z-candidate"]
+
+
 def test_recommendation_service_uses_bounded_recent_posts(monkeypatch):
     import core
     from intelligence import service
