@@ -104,11 +104,11 @@ if (postForm) {
         if (!proceed) return;
       }
       duplicateApproved = true;
-      postForm.requestSubmit(button);
+      postForm.requestSubmit();
     } catch (error) {
       /* A failed advisory check must not prevent the normal publish flow. */
       duplicateApproved = true;
-      postForm.requestSubmit(button);
+      postForm.requestSubmit();
     } finally {
       button.disabled = false;
     }
