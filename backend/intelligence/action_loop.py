@@ -41,6 +41,26 @@ def verify_reduction(before_findings, after_findings):
     }
 
 
+def verify_metric_reduction(before_suite, after_suite, metric):
+    """Confirm a numeric risk metric did not increase after an action."""
+    try:
+        before = before_suite["metrics"][metric]
+        after = after_suite["metrics"][metric]
+        before = float(before)
+        after = float(after)
+        valid = before == before and after == after and before not in (float("inf"), float("-inf")) and after not in (float("inf"), float("-inf"))
+    except (KeyError, TypeError, ValueError, OverflowError):
+        before, after, valid = 0.0, 0.0, False
+    reduced_or_stable = valid and after <= before
+    return {
+        "verified": reduced_or_stable,
+        "metric": metric,
+        "before": before,
+        "after": after,
+        "improved": valid and after < before,
+    }
+
+
 def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
     """Run the bounded, read-only marketplace analyzer suite against persisted state.
 
@@ -103,7 +123,10 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
     run("recommendations", lambda: recommendations.recommend(target_uid, posts, now_ms=now))
     supply_result = run("supply_demand", lambda: supply_demand.predict(posts, now_ms=now))
 
-    target_post = store.get("posts/" + listing_id) if isinstance(listing_id, str) and listing_id else None
+    target_post = run(
+        "snapshot_target_post",
+        lambda: store.get("posts/" + listing_id),
+    ) if isinstance(listing_id, str) and listing_id else None
     if isinstance(target_post, dict):
         clean_listing = {
             "product": target_post.get("product"), "category": target_post.get("category"),
@@ -168,13 +191,18 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
     )
 
     today = datetime.fromtimestamp(now / 1000, tz=timezone.utc).date()
-    event_days = []
-    for offset in range(60):
-        day = today - timedelta(days=offset)
-        event_days.append(store.get(f"platformEvents/{day:%Y}/{day:%m}/{day:%d}"))
-    run("behavioural_analytics", lambda: behavioural.analyse_events(event_days, now))
+    event_days = run("snapshot_platform_events", lambda: [
+        store.get(f"platformEvents/{(today - timedelta(days=offset)):%Y}/{(today - timedelta(days=offset)):%m}/{(today - timedelta(days=offset)):%d}")
+        for offset in range(60)
+    ])
+    run("behavioural_analytics", lambda: behavioural.analyse_events(
+        event_days if isinstance(event_days, list) else [], now
+    ))
 
-    verification = store.get("listingChecks/" + listing_id) if isinstance(listing_id, str) and listing_id else None
+    verification = run(
+        "snapshot_listing_check",
+        lambda: store.get("listingChecks/" + listing_id),
+    ) if isinstance(listing_id, str) and listing_id else None
     if not isinstance(verification, dict):
         verification = {
             "status": target_post.get("verificationStatus", "unknown")
@@ -223,7 +251,14 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
             "confidence": dealer_result.get("confidence", "low") if isinstance(dealer_result, dict) else "low",
             "signals": dealer_result.get("signals", []) if isinstance(dealer_result, dict) else [],
         },
-        "group_lifecycle": {"available": False},
+        "group_lifecycle": ({
+            "score": max((row.get("score", 0) for row in lifecycle_results), default=0),
+            "confidence": "medium" if lifecycle_results else "low",
+            "signals": [
+                {"code": signal.get("code"), "groupId": row.get("groupId")}
+                for row in lifecycle_results for signal in row.get("signals", [])
+            ][:50],
+        } if lifecycle_results else {"available": False}),
     }
     unified = run("unified_pipeline", lambda: pipeline.combine_assessments(assessments))
 
@@ -240,6 +275,14 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
         "openReportsForListing": open_reports,
         "accountRiskScore": account_score,
         "dealerTrustScore": trust_score,
+        "dealerStatus": (store.get("dealers/" + target_uid) or {}).get("status")
+            if isinstance(store.get("dealers/" + target_uid), dict) else "unknown",
+        "verifiedDealerListings": sum(
+            1 for row in posts.values() if isinstance(row, dict)
+            and row.get("uid") == target_uid and row.get("type") == "Dealer"
+            and row.get("verified") is True
+        ),
+        "groupRiskScore": max((row.get("score", 0) for row in lifecycle_results), default=0),
         "anomalyCount": anomaly_result.get("anomalyCount", 0) if isinstance(anomaly_result, dict) else None,
         "structuralNodes": structural_result.get("nodeCount") if isinstance(structural_result, dict) else None,
         "structuralEdges": structural_result.get("edgeCount") if isinstance(structural_result, dict) else None,
