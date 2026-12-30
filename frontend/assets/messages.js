@@ -455,7 +455,7 @@ async function deliver(entry) {
   const chatId = entry.chatId;
 
   try {
-    await api("/messages/send", {
+    const sent = await api("/messages/send", {
       to, // the recipient captured at send time, never current.uid
       text: entry.text,
       post: entry.postId,
@@ -469,9 +469,7 @@ async function deliver(entry) {
         outbox = dropOutbox(outbox, entry.id);
         return;
       }
-      const onServer = loadedMessages.some(
-        (m) => m.text === entry.text && Math.abs(m.created - entry.created) < 15000,
-      );
+      const onServer = !!(sent && sent.id && loadedMessages.some((m) => m.id === sent.id));
       if (onServer || Date.now() - started > 4000) {
         outbox = dropOutbox(outbox, entry.id);
         renderIfOpen(chatId);

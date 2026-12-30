@@ -19,6 +19,7 @@ import pytest
 import core
 import dealer
 import logic
+from intelligence import graph as relationship_graph
 from core import Forbidden, NotFound, RateLimited, ServiceUnavailable, Unauthorized, ValidationError
 from test_backend import GOOD_POST as _POST, GROUP, OTHER, MemoryStore
 
@@ -2108,3 +2109,23 @@ def test_geohash_covering_prefixes_include_all_longitudes_when_radius_reaches_po
     # be nearby regardless of longitude. Opposite-longitude buckets matter.
     assert nearby_geo.encode(89.5, 179.9) in prefixes
     assert nearby_geo.encode(89.5, -179.9) in prefixes
+
+
+def test_structural_graph_reads_post_nested_interests():
+    snapshot = {
+        "users": {"buyer-1": {"name": "Buyer"}},
+        "posts": {
+            "post-1": {
+                "uid": "seller-1",
+                "product": "Laptop",
+                "interests": {"buyer-1": True},
+            }
+        },
+    }
+    graph = relationship_graph.build_graph(snapshot)
+    assert {
+        "from": "user:buyer-1",
+        "to": "interest:post-1",
+        "type": "interested_in",
+    } in graph["edges"]
+

@@ -235,7 +235,6 @@ def admin_structural_analysis(store, user, data):
         "posts": store.recent("posts", 500),
         "groupBuys": store.recent("groupBuys", 300),
         "groupMembers": store.recent("groupMembers", 300),
-        "interests": store.recent("interests", 300),
         "moderationReports": store.recent("moderationReports", 300),
     }
     graph = relationship_graph.build_graph(snapshot)

@@ -82,6 +82,15 @@ def build_graph(snapshot, max_nodes=MAX_NODES, max_edges=MAX_EDGES):
         location = _clean(row.get("location"))
         if location:
             add_edge(post_node, add_node("location", location), "located_in")
+        post_interests = row.get("interests")
+        if isinstance(post_interests, dict):
+            remaining = MAX_NESTED_RELATIONSHIPS - nested_scans
+            if len(post_interests) > remaining:
+                nested_truncated = True
+            for uid, interested in islice(post_interests.items(), max(0, remaining)):
+                nested_scans += 1
+                if interested:
+                    add_edge(add_node("user", str(uid)), add_node("interest", post_id), "interested_in")
     for group_id, row in groups.items():
         group_node = add_node("group", group_id, row.get("product") or row.get("title"))
         linked_post = _clean(row.get("postId") or row.get("listingId"))
