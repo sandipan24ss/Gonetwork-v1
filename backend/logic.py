@@ -835,7 +835,8 @@ def nearby_search(store, user, data):
             "created": post.get("created", 0), "distanceBand": _distance_band(distance),
             "nearbyArea": area,
         })
-    results.sort(key=lambda item: (item["distanceKm"], -(item["created"] or 0)))
+    # Sort using the exact distance only inside the server; it is never serialized.
+    results.sort(key=lambda item: (nearby[item["uid"]][0], -(item["created"] or 0)))
     return {"results": results[:60], "count": min(len(results), 60)}
 
 
