@@ -131,3 +131,18 @@
   .geo-cluster-metrics { justify-content: flex-start; }
   .geo-cluster-metrics > div { flex: 1 1 28%; }
 }
+
+.decision-panel {
+  margin: 2rem 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--line, #d8e2e8);
+  border-radius: var(--radius-lg);
+  background: var(--surface, #fff);
+}
+.decision-panel h2 { margin-top: 0; }
+.decision-outcome {
+  display: block;
+  max-width: 100%;
+  font-size: clamp(1.25rem, 3vw, 1.8rem) !important;
+  line-height: 1.25 !important;
+}
