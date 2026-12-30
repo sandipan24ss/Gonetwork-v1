@@ -30,6 +30,12 @@ def test_high_account_risk_or_anomaly_escalates_priority():
     assert "HIGH_PRIORITY_ANOMALY" in result["reasons"]
 
 
+def test_review_priority_anomaly_requires_manual_review():
+    result = decision_engine.decide_listing({"status": "passed"}, anomaly_priority="review")
+    assert result["recommendation"] == "manual_review"
+    assert "ANOMALY_REQUIRES_REVIEW" in result["reasons"]
+
+
 def test_open_reports_and_low_dealer_trust_require_review():
     result = decision_engine.decide_listing(
         {"status": "passed"}, dealer_trust_score=25, open_reports=1
