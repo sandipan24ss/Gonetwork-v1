@@ -78,7 +78,8 @@
       ".indexOn": [
         "status",
         "verified",
-        "applied"
+        "applied",
+        "created"
       ],
       "$uid": {
         ".read": "auth != null && (auth.uid == $uid || auth.token.admin === true)",
@@ -131,7 +132,9 @@
       "$year": {
         "$month": {
           "$day": {
-            ".indexOn": ["timestamp"]
+            ".indexOn": [
+              "timestamp"
+            ]
           }
         }
       }
