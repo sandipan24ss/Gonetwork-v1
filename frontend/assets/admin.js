@@ -38,6 +38,11 @@ const el = {
   fraudCheckButton: $("fraudCheckButton"),
   fraudStatus: $("fraudStatus"),
   fraudResult: $("fraudResult"),
+  transactionRiskForm: $("transactionRiskForm"),
+  transactionGroupId: $("transactionGroupId"),
+  transactionRiskButton: $("transactionRiskButton"),
+  transactionRiskStatus: $("transactionRiskStatus"),
+  transactionRiskResult: $("transactionRiskResult"),
   geoClusterButton: $("refreshGeoClusters"),
   geoClusterStatus: $("geoClusterStatus"),
   geoClusters: $("geoClusters"),
@@ -619,6 +624,48 @@ el.fraudForm?.addEventListener("submit", async (event) => {
   } finally {
     el.fraudCheckButton.disabled = false;
     el.fraudCheckButton.textContent = "Assess risk";
+  }
+});
+
+/* ---------- group-buy lifecycle risk assessment ---------- */
+el.transactionRiskForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const groupId = el.transactionGroupId.value.trim();
+  if (!groupId || groupId.length > 128) {
+    el.transactionRiskStatus.textContent = "Enter a valid group ID.";
+    el.transactionGroupId.focus();
+    return;
+  }
+  el.transactionRiskButton.disabled = true;
+  el.transactionRiskButton.textContent = "Assessing…";
+  el.transactionRiskStatus.textContent = "Checking group membership records…";
+  el.transactionRiskResult.replaceChildren();
+  try {
+    const result = await api("/admin/transaction-risk-assessment", { groupId });
+    const score = Math.max(0, Math.min(100, Number(result.score) || 0));
+    const level = ["low", "medium", "high"].includes(result.level) ? result.level : "low";
+    const names = {
+      MEMBER_COUNT_MISMATCH: "Declared member count differs from membership records",
+      MEMBER_CAP_EXCEEDED: "Group member limit exceeded",
+      INVALID_MEMBERSHIP_TIMESTAMPS: "Membership timestamps are inconsistent",
+      EXPIRED_GROUP_STILL_OPEN: "Expired group remains open",
+    };
+    const signals = Array.isArray(result.signals) ? result.signals : [];
+    const markup = signals.length
+      ? signals.map((signal) => `<li><strong>${esc(names[signal.code] || "Other lifecycle signal")}</strong><span class="listing-meta"> · ${Number(signal.points) || 0} points</span></li>`).join("")
+      : "<li>No lifecycle risk signals found.</li>";
+    el.transactionRiskResult.innerHTML = `<article class="fraud-result">
+      <div class="fraud-score"><div><span class="listing-meta">Review score</span><strong>${score}<small> / 100</small></strong></div><span class="fraud-level fraud-${level}">${level} priority</span></div>
+      <p class="listing-meta">Group: ${esc(result.groupId)} · Declared members: ${Number(result.declaredMembers) || 0} · Observed: ${Number(result.observedMembers) || 0}</p>
+      <h3>Observed signals</h3><ul class="fraud-signals">${markup}</ul>
+      <p class="fraud-disclaimer">${esc(result.disclaimer)} No automatic action was taken.</p>
+    </article>`;
+    el.transactionRiskStatus.textContent = "Assessment complete.";
+  } catch (error) {
+    el.transactionRiskStatus.textContent = "Assessment unavailable: " + (error.message || "please try again");
+  } finally {
+    el.transactionRiskButton.disabled = false;
+    el.transactionRiskButton.textContent = "Assess group";
   }
 });
 
