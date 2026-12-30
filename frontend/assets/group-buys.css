@@ -747,7 +747,7 @@ button:disabled {
 .demand-brief h2{margin:0 0 5px;font-size:var(--text-lg);color:var(--ink)}
 .demand-brief p{margin:5px 0;color:var(--muted);font-size:var(--text-sm);line-height:var(--leading-normal)}
 .demand-form{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-top:12px}
-.demand-form label{font-size:var(--text-xs);font-weight:600;color:var(--ink-soft)}
+.demand-form>div{display:flex;flex-direction:column;gap:6px}.demand-form label{font-size:var(--text-xs);font-weight:600;color:var(--ink-soft)}
 .demand-form input{min-width:0;width:100%;padding:10px;border:1px solid var(--line-strong);border-radius:var(--radius-md);font:inherit;font-size:var(--text-sm)}
 .demand-form button{min-height:40px}
 .demand-status{margin-top:10px!important}
