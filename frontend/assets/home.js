@@ -161,6 +161,37 @@ function setCategory(category, button) {
   renderFeed();
 }
 
+
+/* ---------- content-based recommendations ---------- */
+document.getElementById("refreshRecommendations")?.addEventListener("click", loadRecommendations);
+async function loadRecommendations() {
+  if (!user) { recommendedItems = []; renderRecommendations(); return; }
+  const note = document.getElementById("recommendationsNote");
+  if (note) note.textContent = "Finding listings that match your saved interests…";
+  try {
+    const result = await api("/market/recommendations", {});
+    recommendedItems = Array.isArray(result.items) ? result.items.filter((item) => item?.post?.id) : [];
+    if (note) note.textContent = recommendedItems.length
+      ? "Ranked from your saved interests and recent listings. " + (result.note || "")
+      : (result.note || "Show interest in listings to build your recommendations.");
+  } catch (_) {
+    recommendedItems = [];
+    if (note) note.textContent = "Recommendations are temporarily unavailable.";
+  }
+  renderRecommendations();
+}
+function renderRecommendations() {
+  const panel = document.getElementById("recommendationsPanel"), feed = document.getElementById("recommendationsFeed");
+  if (!panel || !feed) return;
+  panel.hidden = !user || recommendedItems.length === 0;
+  if (panel.hidden) { feed.replaceChildren(); return; }
+  const labels = {similar_product:"Similar product",category_match:"Matching category",location_match:"Matching location",recent_listing:"Recently listed"};
+  feed.innerHTML = recommendedItems.slice(0, 3).map((item) => {
+    const post = item.post;
+    const reasons = (Array.isArray(item.reasons) ? item.reasons : []).map((code) => labels[code] || "Relevant match").join(" · ");
+    return `<div class="recommendation-item"><p class="recommendation-reason">${escapeHTML(reasons)}</p>${cardHTML(post, "", isOwn(post), isInterested(post))}</div>`;
+  }).join("");
+}
 /* ---------- FIREBASE: POSTS ----------
    Newest page: one live listener on the newest PAGE_SIZE posts, so new posts appear
    without a refresh.
