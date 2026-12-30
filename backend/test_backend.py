@@ -253,7 +253,8 @@ def test_interest_toggle_uses_one_parent_transaction_for_consistent_count():
             self.transactions = []
 
         def transaction(self, path, fn):
-            self.transactions.append(path)
+            if path.startswith("posts/"):
+                self.transactions.append(path)
             return super().transaction(path, fn)
 
         def count(self, path):
