@@ -35,6 +35,16 @@
     <button class="chip" data-action="setFilter" data-arg="joined">Joined</button>
     <button class="chip" data-action="setFilter" data-arg="mine">Started by me</button>
   </div>
+  <section class="demand-brief" aria-labelledby="demandTitle">
+    <div><h2 id="demandTitle">Market demand brief</h2><p>Explore recent buyer-post activity before starting a group. This is a directional signal, not confirmed purchases.</p></div>
+    <form id="demandForm" class="demand-form">
+      <div><label for="demandProduct">Product</label><input id="demandProduct" minlength="2" maxlength="80" required placeholder="e.g. cement"></div>
+      <div><label for="demandLocation">Location (optional)</label><input id="demandLocation" maxlength="80" placeholder="e.g. Malbazar"></div>
+      <button class="btn btn-soft" id="demandCheck" type="submit">Check demand</button>
+    </form>
+    <p id="demandStatus" class="demand-status" role="status" aria-live="polite">Enter a product to view the latest 30-day buyer-post trend.</p>
+    <div id="demandResult" class="demand-result" hidden></div>
+  </section>
   <div class="feed" id="feed" aria-busy="true"><div class="skel-stack"><div class="skel-card" aria-hidden="true"><span class="skel skel-title"></span><span class="skel skel-line"></span><span class="skel skel-line" style="width:80%"></span></div><div class="skel-card" aria-hidden="true"><span class="skel skel-title"></span><span class="skel skel-line"></span><span class="skel skel-line" style="width:70%"></span></div></div></div>
 </main>
 </div>

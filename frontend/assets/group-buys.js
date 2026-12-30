@@ -52,6 +52,64 @@ const delta = {}; // groupId -> {base, d}: member count change shown instantly, 
 const busy = {}; // groupId -> true while its join/leave request runs
 const $ = (id) => document.getElementById(id);
 
+/* ---------- optional demand brief: read-only, bounded market signal ---------- */
+const demandForm = $("demandForm");
+const demandStatus = $("demandStatus");
+const demandResult = $("demandResult");
+let demandRequest = 0;
+demandForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const product = $("demandProduct").value.trim();
+  const location = $("demandLocation").value.trim();
+  if (product.length < 2) return;
+  const ticket = ++demandRequest;
+  const button = $("demandCheck");
+  button.disabled = true;
+  button.textContent = "Checking…";
+  demandStatus.textContent = "Reviewing recent buyer posts…";
+  demandResult.hidden = true;
+  demandResult.replaceChildren();
+  try {
+    const result = await api("/market/demand-forecast", { product, location });
+    if (ticket !== demandRequest) return;
+    const stats = document.createElement("div");
+    stats.className = "demand-stats";
+    const values = [
+      ["Buyer posts · last 30 days", result.recent30Days ?? 0],
+      ["Previous 30 days", result.previous30Days ?? 0],
+      ["Directional next-30-day estimate", result.directionalNext30DayEstimate ?? 0],
+    ];
+    for (const [label, value] of values) {
+      const item = document.createElement("div");
+      const strong = document.createElement("strong");
+      const small = document.createElement("span");
+      strong.textContent = String(value);
+      small.textContent = label;
+      item.append(strong, small);
+      stats.append(item);
+    }
+    const note = document.createElement("p");
+    note.textContent = "Trend: " + (result.direction || "unknown") +
+      " · Confidence: " + (result.confidence || "low") +
+      " · Sample: " + (result.sampleCount ?? 0) + " buyer posts.";
+    const disclaimer = document.createElement("p");
+    disclaimer.className = "demand-disclaimer";
+    disclaimer.textContent = result.disclaimer ||
+      "This is a directional estimate from listing activity, not a guarantee or confirmed purchases.";
+    demandResult.append(stats, note, disclaimer);
+    demandResult.hidden = false;
+    demandStatus.textContent = "Demand brief ready.";
+  } catch (error) {
+    demandStatus.textContent = error.message || "Demand data is temporarily unavailable.";
+  } finally {
+    if (ticket === demandRequest) {
+      button.disabled = false;
+      button.textContent = "Check demand";
+    }
+  }
+});
+
+
 /* ---------- helpers ---------- */
 const toast = createToast("toast");
 function isMine(g) {
