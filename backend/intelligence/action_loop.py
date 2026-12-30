@@ -104,10 +104,19 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
 
     account = run("account_fraud", lambda: fraud.assess_user(target_uid, posts, reports, now))
     anomaly_result = run("anomaly_detection", lambda: anomaly.assess_posts(posts, now))
+    target_dealer = run("snapshot_target_dealer", lambda: store.get("dealers/" + target_uid))
+    target_owned_posts = run(
+        "snapshot_target_owned_posts",
+        lambda: store.matching("posts", "uid", target_uid)
+        if callable(getattr(store, "matching", None))
+        else {key: row for key, row in posts.items()
+              if isinstance(row, dict) and row.get("uid") == target_uid},
+    )
+    target_owned_posts = target_owned_posts if isinstance(target_owned_posts, dict) else {}
     dealer_result = run(
         "dealer_trust",
         lambda: market.dealer_trust_assessment(
-            target_uid, store.get("dealers/" + target_uid), posts, reports
+            target_uid, target_dealer, posts, reports
         ),
     )
     snapshot = {
@@ -187,7 +196,7 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
     locations = {}
     for row in list(posts.values())[:500]:
         uid = row.get("uid") if isinstance(row, dict) else None
-        if isinstance(uid, str) and uid and uid not in locations:
+        if isinstance(uid, str) and uid and uid not in locations and len(locations) < 100:
             run("location_read_" + uid, lambda key=uid: locations.__setitem__(
                 key, store.get("nearbyLocations/" + key)
             ))
@@ -281,12 +290,11 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
         "openReportsForListing": open_reports,
         "accountRiskScore": account_score,
         "dealerTrustScore": trust_score,
-        "dealerStatus": dealers.get(target_uid, {}).get("status")
-            if isinstance(dealers.get(target_uid), dict) else "unknown",
+        "dealerStatus": target_dealer.get("status")
+            if isinstance(target_dealer, dict) else "unknown",
         "verifiedDealerListings": sum(
-            1 for row in posts.values() if isinstance(row, dict)
-            and row.get("uid") == target_uid and row.get("type") == "Dealer"
-            and row.get("verified") is True
+            1 for row in target_owned_posts.values() if isinstance(row, dict)
+            and row.get("type") == "Dealer" and row.get("verified") is True
         ),
         "groupRiskScore": max((row.get("score", 0) for row in lifecycle_results), default=0),
         "anomalyCount": anomaly_result.get("anomalyCount", 0) if isinstance(anomaly_result, dict) else None,
