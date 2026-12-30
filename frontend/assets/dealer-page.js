@@ -9,7 +9,7 @@ import {
   equalTo,
   limitToFirst,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
-import { db, api, report, watchAuth, onConnectionRestored, onTabResumed } from "./core.js";
+import { db, api, apiRead, report, watchAuth, onConnectionRestored, onTabResumed } from "./core.js";
 import {
   esc,
   timeAgo,
@@ -150,7 +150,7 @@ async function fetchDealer(mine) {
   let lastError = null;
   for (let attempt = 1; attempt <= STATUS_TRIES; attempt += 1) {
     try {
-      return await api("/dealer/me", {}, { timeoutMs: STATUS_TIMEOUT_MS });
+      return await apiRead("/dealer/me", {}, { timeoutMs: STATUS_TIMEOUT_MS });
     } catch (e) {
       lastError = e;
       if (mine !== statusSeq) return null;
