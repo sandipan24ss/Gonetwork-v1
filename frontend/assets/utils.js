@@ -434,8 +434,8 @@ export function cleanImageLinks(list, max = 6) {
   return out;
 }
 
-/* 5 MB: the same limit the backend enforces, in one place so the UI and the tests agree. */
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/* Match the backend's 4 MB upload cap. */
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 /* Is this file worth offering to the uploader? Type and size are checked before any network use. */
 export function imageFileProblem(
@@ -446,7 +446,7 @@ export function imageFileProblem(
   if (!file) return "Choose a picture first.";
   const types = accept.split(",").map((t) => t.trim());
   if (!types.includes(file.type)) return "Use a JPG, PNG, WebP or GIF picture.";
-  if (file.size > maxBytes) return "That picture is too large. The limit is 5 MB.";
+  if (file.size > maxBytes) return "That picture is too large. The limit is 4 MB.";
   if (file.size === 0) return "That file is empty.";
   return null;
 }
