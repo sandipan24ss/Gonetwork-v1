@@ -124,6 +124,20 @@ def test_graph_impact_reports_only_reachable_nodes():
     assert impact["byType"] == {"post": 1, "report": 1}
 
 
+def test_post_interest_edges_target_the_real_post_node():
+    graph = build_graph({
+        "users": {"viewer1": {"name": "Viewer"}},
+        "posts": {"listing1": {
+            "uid": "seller1", "product": "Rice",
+            "interests": {"viewer1": True},
+        }},
+    })
+    assert {"from": "user:viewer1", "to": "post:listing1", "type": "interested_in"} in graph["edges"]
+    assert not any(node["id"] == "interest:listing1" for node in graph["nodes"])
+    impact = impact_analysis(graph, "user:viewer1")
+    assert {"id": "post:listing1", "depth": 1} in impact["nodes"]
+
+
 @pytest.mark.parametrize("score", [None, "bad", float("nan"), float("inf"), -500, 500])
 def test_pipeline_adversarial_score_values_are_normalized(score):
     result = combine_assessments({"account_risk": {"score": score}})
