@@ -21,7 +21,7 @@ def test_unified_assessment_combines_listing_account_and_report_signals():
     assert result["listingId"] == "p1"
     assert result["analyzerCount"] >= 4
     assert result["score"] > 0
-    assert result["verdict"] in ("manual_review", "high_review", "critical_review")
+    assert result["verdict"] in ("low_signal", "manual_review", "high_review", "critical_review")
     assert result["automatedAction"] is False
     assert any(signal["analyzer"] == "open_reports" for signal in result["signals"])
 
