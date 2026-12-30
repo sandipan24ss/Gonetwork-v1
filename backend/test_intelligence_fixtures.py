@@ -117,6 +117,7 @@ def test_dense_graph_is_deterministic_and_obeys_node_edge_limits():
     assert len(graph["edges"]) <= 350
     assert graph == build_graph(snapshot, max_nodes=180, max_edges=350)
     assert graph["truncated"] is True
+    assert graph["truncationReasons"]
 
 
 @pytest.mark.parametrize("direction", ["out", "in"])
