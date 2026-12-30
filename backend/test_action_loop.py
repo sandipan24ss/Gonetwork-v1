@@ -13,6 +13,12 @@ def test_full_analyzer_suite_reports_completed_analyzers_and_bounded_metrics():
         "posts": {"p1": {"uid": "seller1", "product": "Rice", "category": "Food",
                          "location": "Mal", "created": 1_800_000_000_000,
                          "verificationStatus": "passed"}},
+        "groupBuys": {"g1": {"created": 1_800_000_000_000,
+                             "deadline": 1_800_000_000_000 + 7 * 86_400_000,
+                             "minMembers": 2, "maxMembers": 10,
+                             "memberCount": 1, "targetPriceValue": 100,
+                             "status": "open"}},
+        "groupMembers": {"g1": {"seller1": {"joined": 1_800_000_000_000}}},
     })
     result = run_analyzer_suite(store, "seller1", "p1", now_ms=1_800_000_000_000)
     assert result["ok"] is True
@@ -20,6 +26,8 @@ def test_full_analyzer_suite_reports_completed_analyzers_and_bounded_metrics():
     assert "structural_analysis" in result["analyzersRun"]
     assert "unified_pipeline" in result["analyzersRun"]
     assert result["metrics"]["listingPresent"] is True
+    assert result["analyzersRun"].count("group_rules") == 1
+    assert result["metrics"]["groupRiskScore"] == 0
     assert result["automatedAction"] is False
 
 
