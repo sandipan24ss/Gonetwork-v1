@@ -135,7 +135,7 @@ The FastAPI application wraps requests in a shared Guard. The backend applies pr
 - Revocation checking by default, so logged-out or disabled-user tokens can be rejected.
 - Consistent error responses rather than raw framework tracebacks.
 
-The image upload endpoint is intentionally separate from JSON endpoints. Image bytes are sent to the backend, which validates them and proxies the upload to the image host. The ImgBB API key stays on the server and is not sent to the browser.
+The image upload endpoint is intentionally separate from JSON endpoints. Image bytes are sent to the backend, which validates them and proxies the upload to ImgBB. The ImgBB API key stays on the server and is not sent to the browser. **Important:** ImgBB is a third-party public image host; business-proof uploads are not private file storage, and anyone with the image URL may be able to view the file. Applicants are told this before uploading and should not submit documents they do not want accessible through that link.
 
 ### Authentication, permissions, and ownership
 
