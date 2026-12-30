@@ -120,6 +120,13 @@ def edit_post(store, user, data):
     if post.get("uid") != user["uid"]:
         raise Forbidden("You can only edit your own posts.")
     changes = {}
+    if data.get("product") is not None:
+        changes["product"] = core.text(data["product"], "Product name", min_len=2, max_len=80)
+    if data.get("category") is not None:
+        category = core.text(data["category"], "Category", max_len=60)
+        if category not in core.CATEGORIES:
+            raise ValidationError("Choose a valid category.")
+        changes["category"] = category
     if data.get("details") is not None:
         changes["details"] = core.text(data["details"], "Post details", min_len=10, max_len=1000, multiline=True)
     if data.get("location") is not None:
@@ -706,13 +713,23 @@ def nearby_location(store, user, data):
     if isinstance(lon, bool) or not isinstance(lon, (int, float)) or not -180 <= lon <= 180 or not math.isfinite(float(lon)):
         raise ValidationError("Your location could not be verified.")
     area = core.text(data.get("area"), "Area", min_len=2, max_len=80, required=False) or "Nearby area"
+    # Location changes are deliberately slow: repeated probe locations can otherwise be
+    # triangulated from nearby distance responses. Keep the cooldown after deletion too.
+    now = core.now_ms()
+    meta_path = f"nearbyLocationMeta/{uid}/lastChanged"
+    last_changed = store.get(meta_path)
+    old = store.get(f"nearbyLocations/{uid}")
+    last_changed = last_changed or (old.get("updated") if isinstance(old, dict) else 0)
+    if isinstance(last_changed, (int, float)) and last_changed > 0 and now - last_changed < 86_400_000:
+        raise core.ApiError("You can change your saved location once every 24 hours.", 429)
     # Store rounded coordinates (~100 m granularity); raw GPS values are discarded immediately.
     # Coordinates remain server-side and are never returned by status or search.
     row = {"latitude": round(float(lat), 3), "longitude": round(float(lon), 3),
-           "area": area, "updated": core.now_ms(), "consent": True}
+           "area": area, "updated": now, "consent": True}
     row["geohash"] = nearby_geo.encode(row["latitude"], row["longitude"])
     old = store.get(f"nearbyLocations/{uid}")
     updates = {f"nearbyLocations/{uid}": row,
+               meta_path: now,
                f"nearbyGeo/{row['geohash']}/{uid}": _nearby_index_row(uid, row)}
     if isinstance(old, dict):
         old_prefix = _nearby_prefix(old)
@@ -750,6 +767,19 @@ def _nearby_location_candidates(store, mine, radius):
     # During the one-time backfill, retain exact old behaviour so nobody is omitted.
     legacy = store.get("nearbyLocations")
     return legacy if isinstance(legacy, dict) else {}
+
+
+def _distance_band(distance):
+    """Coarse distance disclosure: never return a precise distance for triangulation."""
+    if distance < 5:
+        return "under 5 km"
+    if distance < 10:
+        return "5–10 km"
+    if distance < 25:
+        return "10–25 km"
+    if distance < 50:
+        return "25–50 km"
+    return "50–100 km"
 
 
 def nearby_search(store, user, data):
@@ -802,7 +832,7 @@ def nearby_search(store, user, data):
             "category": post.get("category", ""), "product": post.get("product", ""),
             "location": post.get("location", ""), "details": post.get("details", ""),
             "targetPrice": post.get("targetPrice", ""), "images": post.get("images", []),
-            "created": post.get("created", 0), "distanceKm": round(distance, 1),
+            "created": post.get("created", 0), "distanceBand": _distance_band(distance),
             "nearbyArea": area,
         })
     results.sort(key=lambda item: (item["distanceKm"], -(item["created"] or 0)))
