@@ -1,9 +1,11 @@
 """Thin authenticated service handlers for bounded market-intelligence engines."""
+from datetime import datetime, timedelta, timezone
 import core
 from intelligence import group_optimization
 from intelligence import market
 from intelligence import anomaly
 from intelligence import geospatial
+from intelligence import behavioural
 from intelligence import transaction_risk
 
 
@@ -85,3 +87,25 @@ def admin_transaction_risk_assessment(store, user, data):
         raise core.NotFound("Group buy not found.")
     members = store.get("groupMembers/" + group_id)
     return transaction_risk.assess_group(group_id, group, members, core.now_ms())
+
+
+def admin_behavioural_analytics(store, user, data):
+    """Admin-only aggregate activity trends; never returns individual behaviour profiles."""
+    core.require_dict(data or {})
+    now = core.now_ms()
+    today = datetime.fromtimestamp(now / 1000, tz=timezone.utc).date()
+    records = []
+    for offset in range(60):
+        day = today - timedelta(days=offset)
+        path = f"platformEvents/{day:%Y}/{day:%m}/{day:%d}"
+        if callable(getattr(store, "recent_by", None)):
+            rows = store.recent_by(path, "timestamp", behavioural.MAX_EVENTS_PER_DAY)
+        else:
+            raw = store.get(path)
+            items = raw.values() if isinstance(raw, dict) else raw if isinstance(raw, list) else []
+            rows = sorted(
+                (row for row in items if isinstance(row, dict)),
+                key=lambda row: row.get("timestamp", 0) if isinstance(row.get("timestamp"), (int, float)) else 0,
+            )[-behavioural.MAX_EVENTS_PER_DAY:]
+        records.append(rows)
+    return behavioural.analyse_events(records, now)

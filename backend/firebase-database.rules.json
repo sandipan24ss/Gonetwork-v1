@@ -127,7 +127,14 @@
     },
     "platformEvents": {
       ".read": false,
-      ".write": false
+      ".write": false,
+      "$year": {
+        "$month": {
+          "$day": {
+            ".indexOn": ["timestamp"]
+          }
+        }
+      }
     },
     "listingChecks": {
       ".read": false,
