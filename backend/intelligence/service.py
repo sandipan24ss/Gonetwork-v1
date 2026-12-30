@@ -4,6 +4,7 @@ from intelligence import group_optimization
 from intelligence import market
 from intelligence import anomaly
 from intelligence import geospatial
+from intelligence import supply_demand
 
 
 def _begin(store, user):
@@ -74,3 +75,16 @@ def admin_geospatial_clusters(store, user, data):
         if isinstance(uid, str) and uid and uid not in locations:
             locations[uid] = store.get("nearbyLocations/" + uid)
     return geospatial.cluster_market(posts, locations, min_users=3, max_clusters=25)
+
+
+def supply_demand_prediction(store, user, data):
+    """Authenticated directional market balance estimate from recent listing samples."""
+    data = core.require_dict(data or {})
+    _begin(store, user)
+    category = core.text(data.get("category"), "Category", max_len=60, required=False)
+    product = core.text(data.get("product"), "Product name", min_len=2, max_len=80, required=False)
+    location = core.text(data.get("location"), "Location", max_len=80, required=False)
+    return supply_demand.predict(
+        store.recent("posts", supply_demand.SAMPLE_LIMIT),
+        category, product, location, core.now_ms(),
+    )
