@@ -47,6 +47,7 @@ import {
 
 /* ---------- STATE ---------- */
 let posts = []; // latest posts from Firebase
+let recommendedItems = []; // bounded content-based recommendations from the API
 let postsLoaded = false;
 let postsLoading = false; // true while the live listener has not answered yet
 let postsFromCache = false; // true only when the slow-network fallback is on screen
@@ -121,12 +122,18 @@ function myName() {
   return profile.name || user.displayName || (user.email ? user.email.split("@")[0] : "User");
 }
 function serverCount(post) {
+  if (Number.isFinite(Number(post.interestCount))) return Math.max(0, Number(post.interestCount));
   return post.interests && typeof post.interests === "object"
     ? Object.keys(post.interests).length
     : 0;
 }
 function serverInterested(post) {
+  if (typeof post.interestedByMe === "boolean") return post.interestedByMe;
   return !!(user && post.interests && post.interests[user.uid]);
+}
+function findPost(id) {
+  return posts.find((item) => item.id === id) ||
+    recommendedItems.map((item) => item.post).find((item) => item.id === id);
 }
 function isInterested(post) {
   return post.id in optimistic ? optimistic[post.id] : serverInterested(post);
@@ -374,6 +381,7 @@ watchAuth((current) => {
   profileFailed = false;
   clearTimeout(profileTimer);
   if (current) {
+    loadRecommendations();
     /* The profile row is a second, independent read. It had no deadline, so a silent database
        left the three shimmer lines on the Profile tab for ever. */
     profileTimer = setTimeout(() => {
@@ -429,6 +437,8 @@ watchAuth((current) => {
     );
   } else {
     showingMyPosts = false;
+    recommendedItems = [];
+    renderRecommendations();
   }
   renderProfile();
   renderFeed();
@@ -706,7 +716,7 @@ async function loadMore(arg, button) {
 
 /* ---------- INTEREST (saved in Firebase, needs login) ---------- */
 async function toggleInterest(id) {
-  const post = posts.find((item) => item.id === id);
+  const post = findPost(id);
   if (!post) return;
   if (!user) {
     openAuth("Log in to show interest in a post.", () => toggleInterest(id));
@@ -721,6 +731,8 @@ async function toggleInterest(id) {
   try {
     const result = await api("/home/interest", { id });
     optimistic[id] = !!result.interested; // the backend's answer is the truth
+    post.interestedByMe = !!result.interested;
+    post.interestCount = Number(result.count) || 0;
     const fresh = posts.find((item) => item.id === id);
     if (fresh && serverInterested(fresh) === optimistic[id])
       delete optimistic[id]; // Firebase already caught up
@@ -766,7 +778,7 @@ function startConversation(postId, button) {
     openAuth("Log in to message this person.", () => startConversation(postId, button));
     return;
   }
-  const post = posts.find((item) => item.id === postId);
+  const post = findPost(postId);
   if (!post) return;
   if (isOwn(post)) {
     toast("This is your own post.");
