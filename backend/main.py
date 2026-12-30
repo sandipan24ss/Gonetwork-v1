@@ -106,6 +106,7 @@ ROUTES = {
     "/api/admin/behavioural-analytics": intelligence_service.admin_behavioural_analytics,
     "/api/admin/decision-assessment": intelligence_service.admin_decision_assessment,
     "/api/admin/unified-assessment": intelligence_service.admin_unified_assessment,
+    "/api/admin/structural-analysis": intelligence_service.admin_structural_analysis,
     "/api/admin/transaction-risk-assessment": intelligence_service.admin_transaction_risk_assessment,
     "/api/admin/dealer-trust-assessment": intelligence_service.admin_dealer_trust,
     "/api/admin/delete-user": dealer.admin_delete_user,
