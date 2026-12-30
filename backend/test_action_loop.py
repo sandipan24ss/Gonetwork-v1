@@ -1,3 +1,20 @@
+def test_full_analyzer_suite_reports_completed_analyzers_and_bounded_metrics():
+    from intelligence.action_loop import run_analyzer_suite
+    store = MemoryStore({
+        "users": {"seller1": {"name": "Seller"}},
+        "posts": {"p1": {"uid": "seller1", "product": "Rice", "category": "Food",
+                         "location": "Mal", "created": 1_800_000_000_000,
+                         "verificationStatus": "passed"}},
+    })
+    result = run_analyzer_suite(store, "seller1", "p1", now_ms=1_800_000_000_000)
+    assert result["ok"] is True
+    assert "account_fraud" in result["analyzersRun"]
+    assert "structural_analysis" in result["analyzersRun"]
+    assert "unified_pipeline" in result["analyzersRun"]
+    assert result["metrics"]["listingPresent"] is True
+    assert result["automatedAction"] is False
+
+
 """Integration fixtures for persisted admin-action verification."""
 import dealer
 from intelligence.action_loop import verify_checks, verify_reduction
@@ -31,6 +48,9 @@ def test_closing_report_is_confirmed_only_after_open_report_count_drops():
     assert result["actionApplied"] is True
     assert result["verification"]["findingsBefore"] == 1
     assert result["verification"]["findingsAfter"] == 0
+    assert result["analyzerSuite"]["before"]["ok"] is True
+    assert result["analyzerSuite"]["after"]["ok"] is True
+    assert "unified_pipeline" in result["analyzerSuite"]["after"]["analyzersRun"]
     assert store.get("moderationReports/r1/status") == "closed"
 
 
@@ -44,9 +64,10 @@ def test_deleting_post_resolves_linked_open_reports_and_verifies_persisted_state
     })
     result = dealer.admin_delete_post(store, ADMIN, {"id": "p1", "reason": "Confirmed duplicate"})
     assert result["ok"] is True
-    assert result["verification"]["checks"] == {
-        "listing_removed": True, "linked_reports_resolved": True
-    }
+    assert result["verification"]["checks"]["listing_removed"] is True
+    assert result["verification"]["checks"]["linked_reports_resolved"] is True
+    assert result["verification"]["checks"]["post_action_analyzer_suite_completed"] is True
+    assert result["analyzerSuite"]["after"]["ok"] is True
     assert store.get("posts/p1") is None
     assert store.get("moderationReports/r1/status") == "closed"
     assert store.get("moderationReports/r1/resolution") == "listing_removed"
@@ -67,5 +88,7 @@ def test_dealer_rejection_verifies_badge_sync_on_existing_posts():
     )
     assert result["ok"] is True
     assert result["verification"]["verified"] is True
+    assert result["verification"]["checks"]["post_action_analyzer_suite_completed"] is True
+    assert result["analyzerSuite"]["after"]["ok"] is True
     assert store.get("posts/d1/verified") is False
     assert store.get("users/" + target + "/verified") is False
