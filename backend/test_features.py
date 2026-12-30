@@ -833,7 +833,7 @@ def test_graph_of_routes_is_additive(monkeypatch, tmp_path):
     assert "/api/admin/stats" in main.ROUTES
     # 15 original + 16 dealer/admin dashboard + 2 maintenance routes
     # (group-index + nearby-index); picture upload is registered separately.
-    assert len(main.ROUTES) == 15 + 17 + 2 + 2 + 6  # market, group, anomaly and geospatial intelligence endpoints
+    assert len(main.ROUTES) == 15 + 17 + 2 + 2 + 7  # market, group, anomaly, geospatial and decision intelligence endpoints
     assert "/api/images/confirm" not in main.ROUTES, "the URL-registration route must be gone"
     paths = {r.path for r in main.app.routes}
     assert "/api/images/upload" in paths
@@ -1390,7 +1390,7 @@ def test_every_admin_route_is_guarded_before_its_handler(monkeypatch):
     guarded_paths = [p for p in admin_paths if p not in main.PUBLIC_ADMIN_ROUTES]
     # 12 admin operations + the group-index and nearby-index maintenance routes.
     # Login is excluded because it is the route used to obtain the admin claim.
-    assert len(guarded_paths) == 16
+    assert len(guarded_paths) == 17
     for path in guarded_paths:
         out = client.post(path, json={}, headers={"Authorization": "Bearer token"})
         assert out.status_code == 403, f"{path} answered {out.status_code}"
