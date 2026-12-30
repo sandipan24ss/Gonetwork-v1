@@ -135,7 +135,7 @@ function renderResults(items) {
     const type = post.type === "Dealer" ? "Dealer" : "Buyer";
     const verified = post.verified ? " · Verified" : "";
     return `<article class="nearby-post">
-      <div class="nearby-post-top"><div><h3>${safe(post.product || "Product post")}</h3><div class="nearby-meta">${safe(post.author)} · ${safe(type)}${verified}</div></div><span class="nearby-distance">${Number(post.distanceKm).toFixed(1)} km away</span></div>
+      <div class="nearby-post-top"><div><h3>${safe(post.product || "Product post")}</h3><div class="nearby-meta">${safe(post.author)} · ${safe(type)}${verified}</div></div><span class="nearby-distance">${safe(post.distanceBand || "Distance unavailable")}</span></div>
       <div class="nearby-meta">${safe(post.category)} · ${safe(post.nearbyArea || post.location || "Nearby area")}</div>
       <p>${safe(post.details || "No additional details provided.")}</p>
       ${post.targetPrice ? `<div class="nearby-price">${safe(post.targetPrice)}</div>` : ""}

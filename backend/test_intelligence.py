@@ -85,7 +85,8 @@ def test_group_rules_accept_valid_constraints_and_reject_bad_ranges():
     assert evaluate_group(5, 20, 14, 1200).allowed
     assert evaluate_group(1, 20, 14, 1200).code == "INVALID_MEMBER_RANGE"
     assert evaluate_group(5, 4, 14, 1200).code == "INVALID_MEMBER_RANGE"
-    assert evaluate_group(5, 20, 31, 1200).code == "INVALID_DURATION"
+    assert evaluate_group(5, 20, 90, 1200).allowed
+    assert evaluate_group(5, 20, 91, 1200).code == "INVALID_DURATION"
 
 
 def test_dealer_eligibility_uses_database_status_not_request_flags():

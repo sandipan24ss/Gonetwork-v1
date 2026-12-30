@@ -135,7 +135,7 @@ The FastAPI application wraps requests in a shared Guard. The backend applies pr
 - Revocation checking by default, so logged-out or disabled-user tokens can be rejected.
 - Consistent error responses rather than raw framework tracebacks.
 
-The image upload endpoint is intentionally separate from JSON endpoints. Image bytes are sent to the backend, which validates them and proxies the upload to the image host. The ImgBB API key stays on the server and is not sent to the browser.
+The image upload endpoint is intentionally separate from JSON endpoints. Image bytes are sent to the backend, which validates them and proxies the upload to ImgBB. The ImgBB API key stays on the server and is not sent to the browser. **Important:** ImgBB is a third-party public image host; business-proof uploads are not private file storage, and anyone with the image URL may be able to view the file. Applicants are told this before uploading and should not submit documents they do not want accessible through that link.
 
 ### Authentication, permissions, and ownership
 
@@ -183,6 +183,8 @@ Rate limits are action-specific rather than relying on one generic limit. The co
 The counters are stored in Firebase rather than only in process memory, which is important for serverless deployments where requests can reach different instances. Counter updates use database transactions to reduce race conditions between concurrent requests. If the rate-limit transaction cannot be completed, the backend fails closed for that request instead of silently bypassing the limit.
 
 The per-IP throttle is explicitly best-effort and instance-local; the database-backed per-user limits are the main action-level control.
+
+**Frontend security headers on Vercel:** the frontend deployment includes `frontend/vercel.json`, which declares the browser security headers for Vercel. The `frontend/_headers` file is a Cloudflare Pages convention and is not read by Vercel. The Vercel project must use `frontend/` as its project root for that configuration to apply. The FastAPI backend separately adds its own response headers through the backend Guard. Confirm the deployed frontend response headers after each hosting configuration change; repository configuration alone does not prove what the live deployment is serving.
 
 ### Database rules: defence in depth
 
