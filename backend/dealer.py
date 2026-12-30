@@ -582,11 +582,22 @@ def admin_decide_dealer(store, user, data):
         f"users/{target}/role": "dealer" if approved else "buyer",
         f"users/{target}/updated": now,
     }
+    # Existing dealer listings cache the badge flag. Keep it aligned with the authoritative
+    # application decision so a rejected/revoked dealer loses the badge on every old post.
+    matching = getattr(store, "matching", None)
+    posts = matching("posts", "uid", target) if callable(matching) else (store.get("posts") or {})
+    refreshed_posts = 0
+    if isinstance(posts, dict):
+        for post_id, post in posts.items():
+            if isinstance(post, dict) and post.get("uid") == target and post.get("type") == "Dealer":
+                updates[f"posts/{post_id}/verified"] = approved
+                refreshed_posts += 1
     intelligence_events.add_event(updates, "dealer.approved" if approved else "dealer.rejected",
                                   user["uid"], "dealer", target)
     store.update(updates)
     _audit(store, user, "dealer_" + decision, target)
-    return {"ok": True, "uid": target, "verified": approved, "status": "approved" if approved else "rejected"}
+    return {"ok": True, "uid": target, "verified": approved, "status": "approved" if approved else "rejected",
+            "updatedListings": refreshed_posts}
 
 
 def admin_posts(store, user, data):
