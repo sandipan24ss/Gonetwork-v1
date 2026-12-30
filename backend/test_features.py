@@ -929,6 +929,12 @@ def test_chat_reads_require_an_exact_user_chats_membership_entry():
         "auth != null && root.child('userChats').child(auth.uid).child($chatId).exists()"
     )
 
+def test_verified_dealer_directory_query_has_a_created_index():
+    """dealer.recent('dealers', ...) orders by created; RTDB must index that child."""
+    node = _rules()["rules"]["dealers"]
+    assert "created" in node[".indexOn"]
+
+
 def test_posts_remain_publicly_readable_for_guest_feed_and_resume_probe():
     """The frontend's guest feed and uncached resume health probe both read /posts."""
     data = _rules()
