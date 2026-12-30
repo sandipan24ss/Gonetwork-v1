@@ -44,8 +44,8 @@ def evaluate_group(min_members, max_members, days, price):
         return RuleResult(False, "INVALID_GROUP", "Group-buy settings are invalid.")
     if minimum < 2 or maximum < minimum or maximum > 1000:
         return RuleResult(False, "INVALID_MEMBER_RANGE", "Member limits must be between 2 and 1,000.")
-    if duration < 1 or duration > 30:
-        return RuleResult(False, "INVALID_DURATION", "Group-buy duration must be between 1 and 30 days.")
+    if duration < 1 or duration > 90:
+        return RuleResult(False, "INVALID_DURATION", "Group-buy duration must be between 1 and 90 days.")
     if not math.isfinite(amount) or amount <= 0:
         return RuleResult(False, "INVALID_PRICE", "A valid target price is required.")
     return RuleResult(True)
