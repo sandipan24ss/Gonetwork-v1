@@ -24,6 +24,7 @@ import json
 
 import core
 from intelligence import events as intelligence_events
+from intelligence import action_loop
 from intelligence import fraud as fraud_intelligence
 from core import Forbidden, NotFound, ServiceUnavailable, Unauthorized, ValidationError
 
@@ -596,7 +597,23 @@ def admin_decide_dealer(store, user, data):
                                   user["uid"], "dealer", target)
     store.update(updates)
     _audit(store, user, "dealer_" + decision, target)
-    return {"ok": True, "uid": target, "verified": approved, "status": "approved" if approved else "rejected",
+
+    # Re-read persisted state after the admin decision; do not report success based only
+    # on the write request returning without an exception.
+    saved_dealer = dealer_record(store, target)
+    saved_user = store.get(f"users/{target}") or {}
+    saved_posts = _matching(store, "posts", "uid", target)
+    dealer_posts = [post for post in saved_posts.values()
+                    if isinstance(post, dict) and post.get("type") == "Dealer"]
+    checks = {
+        "dealer_status_persisted": saved_dealer.get("status") == ("approved" if approved else "rejected"),
+        "dealer_verified_flag_persisted": saved_dealer.get("verified") is approved,
+        "user_verified_flag_persisted": isinstance(saved_user, dict) and saved_user.get("verified") is approved,
+        "all_listing_badges_synced": all(post.get("verified") is approved for post in dealer_posts),
+    }
+    verification = action_loop.verify_checks(checks)
+    return {"ok": verification["verified"], "actionApplied": True, "verification": verification,
+            "uid": target, "verified": approved, "status": "approved" if approved else "rejected",
             "updatedListings": refreshed_posts}
 
 
@@ -649,6 +666,7 @@ def admin_delete_post(store, user, data):
     if not isinstance(post, dict):
         raise NotFound("That post no longer exists.")
     reason = core.text(data.get("reason"), "Reason", max_len=300, required=False)
+    linked_reports = _matching(store, "moderationReports", "postId", post_id)
     updates = {
         f"posts/{post_id}": None,
         f"listingChecks/{post_id}": None,
@@ -661,11 +679,27 @@ def admin_delete_post(store, user, data):
             "created": core.now_ms(),
         },
     }
+    # Removing the reported listing resolves its attached open reports as part of the
+    # same admin operation, rather than leaving orphaned reports in an open state.
+    now = core.now_ms()
+    for report_id, report in linked_reports.items():
+        if isinstance(report, dict) and report.get("status") == "open":
+            updates[f"moderationReports/{report_id}/status"] = "closed"
+            updates[f"moderationReports/{report_id}/closed"] = now
+            updates[f"moderationReports/{report_id}/resolution"] = "listing_removed"
     intelligence_events.add_event(
         updates, "listing.deleted", user["uid"], "listing", post_id
     )
     store.update(updates)
-    return {"ok": True}
+    remaining_reports = _matching(store, "moderationReports", "postId", post_id)
+    open_remaining = sum(1 for row in remaining_reports.values()
+                         if isinstance(row, dict) and row.get("status") == "open")
+    verification = action_loop.verify_checks({
+        "listing_removed": store.get(f"posts/{post_id}") is None,
+        "linked_reports_resolved": open_remaining == 0,
+    })
+    return {"ok": verification["verified"], "actionApplied": True,
+            "verification": verification, "postId": post_id}
 
 
 def _post_authors(store, sample):
@@ -854,8 +888,13 @@ def admin_close_report(store, user, data):
     data = core.require_dict(data)
     report_id = core.key(data.get("id"))
     core.hit(store, user["uid"], "any")
-    if not store.get(f"moderationReports/{report_id}"):
+    report = store.get(f"moderationReports/{report_id}")
+    if not isinstance(report, dict):
         raise NotFound("That report no longer exists.")
+    post_id = report.get("postId")
+    before_rows = _matching(store, "moderationReports", "postId", post_id) if post_id else {report_id: report}
+    before_open = sum(1 for row in before_rows.values()
+                      if isinstance(row, dict) and row.get("status") == "open")
     store.update(
         {
             f"moderationReports/{report_id}/status": "closed",
@@ -863,4 +902,10 @@ def admin_close_report(store, user, data):
         }
     )
     _audit(store, user, "close_report", report_id)
-    return {"ok": True}
+    saved = store.get(f"moderationReports/{report_id}")
+    after_rows = _matching(store, "moderationReports", "postId", post_id) if post_id else {report_id: saved}
+    after_open = sum(1 for row in after_rows.values()
+                     if isinstance(row, dict) and row.get("status") == "open")
+    verification = action_loop.verify_reduction(before_open, after_open)
+    return {"ok": verification["verified"], "actionApplied": True,
+            "verification": verification, "reportId": report_id}
