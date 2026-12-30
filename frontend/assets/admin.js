@@ -51,6 +51,7 @@ const el = {
   behaviourSummary: $("behaviourSummary"),
   supplyDemandForm: $("supplyDemandForm"), supplyCategory: $("supplyCategory"), supplyProduct: $("supplyProduct"), supplyLocation: $("supplyLocation"), supplyDemandButton: $("supplyDemandButton"), supplyDemandStatus: $("supplyDemandStatus"), supplyDemandResult: $("supplyDemandResult"),
   decisionForm: $("decisionForm"), decisionListingId: $("decisionListingId"), decisionButton: $("decisionButton"), decisionStatus: $("decisionStatus"), decisionResult: $("decisionResult"),
+  structuralButton: $("refreshStructural"), structuralStatus: $("structuralStatus"), structuralResult: $("structuralResult"),
   statusFilter: $("statusFilter"),
   whoAmI: $("whoAmI"),
   nearbyMigrationButton: $("rebuildNearbyIndex"),
@@ -608,6 +609,50 @@ async function loadBehaviouralAnalytics() {
   }
 }
 
+/* ---------- privacy-safe marketplace structural analysis ---------- */
+el.structuralButton?.addEventListener("click", loadStructuralAnalysis);
+async function loadStructuralAnalysis() {
+  if (!el.structuralResult) return;
+  busy(el.structuralResult, true);
+  el.structuralButton.disabled = true;
+  el.structuralStatus.textContent = "Building a bounded relationship graph and aggregating structural patterns…";
+  el.structuralResult.replaceChildren();
+  try {
+    const data = await api("/admin/structural-analysis", {});
+    const patterns = data.structuralPatterns || {};
+    const nodeTypes = data.nodeTypes || {};
+    const relationshipTypes = data.relationshipTypes || {};
+    const nodeRows = Object.entries(nodeTypes).sort((a, b) => Number(b[1]) - Number(a[1]));
+    const relationRows = Object.entries(relationshipTypes).sort((a, b) => Number(b[1]) - Number(a[1]));
+    el.structuralResult.innerHTML = `<article class="fraud-result">
+      <div class="behaviour-metrics">
+        <div><strong>${Number(data.nodeCount) || 0}</strong><span>Graph nodes</span></div>
+        <div><strong>${Number(data.edgeCount) || 0}</strong><span>Relationships</span></div>
+        <div><strong>${Number(data.weakComponentCount) || 0}</strong><span>Connected components</span></div>
+      </div>
+      <p class="listing-meta">Largest component: ${Number(data.largestComponentNodes) || 0} nodes · Isolated nodes: ${Number(data.isolatedNodeCount) || 0} · Maximum degree: ${Number(data.degreeSummary?.max) || 0} · Average degree: ${Number(data.degreeSummary?.average) || 0}</p>
+      <h3>Multi-hop marketplace patterns</h3>
+      <ul class="fraud-signals">
+        <li>User → listing → group: ${Number(patterns.userPostGroupPaths) || 0}</li>
+        <li>User → listing → report: ${Number(patterns.userPostReportPaths) || 0}</li>
+        <li>Dealer → listing links: ${Number(patterns.dealerPostLinks) || 0}</li>
+      </ul>
+      <h3>Node types</h3>
+      <p class="listing-meta">${nodeRows.map(([name, count]) => esc(name) + ": " + (Number(count) || 0)).join(" · ") || "No node data."}</p>
+      <h3>Relationship types</h3>
+      <p class="listing-meta">${relationRows.map(([name, count]) => esc(name) + ": " + (Number(count) || 0)).join(" · ") || "No relationship data."}</p>
+      <p class="fraud-disclaimer">${esc(data.privacy || "Aggregate counts only.")} ${data.truncated ? "The graph sample reached its configured limit." : ""}</p>
+    </article>`;
+    el.structuralStatus.textContent = "Structural analysis complete. Results are aggregate-only and bounded.";
+  } catch (error) {
+    el.structuralStatus.textContent = "Could not analyse marketplace structure: " + (error.message || "please try again");
+    el.structuralResult.replaceChildren();
+  } finally {
+    busy(el.structuralResult, false);
+    el.structuralButton.disabled = false;
+  }
+}
+
 /* ---------- supply-demand market outlook ---------- */
 el.supplyDemandForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -617,12 +662,22 @@ el.supplyDemandForm?.addEventListener("submit", async (event) => {
   el.supplyDemandStatus.textContent="Comparing buyer and dealer listing history…"; el.supplyDemandResult.replaceChildren();
   try {
     const data=await api("/market/supply-demand-prediction",filters), current=data.current||{}, previous=data.previous||{}, forecast=data.directionalNext30DayEstimate||{};
+    const mix = data.observedCurrentMix || {}, interval = Array.isArray(mix.buyerDemandShare95WilsonCI) ? mix.buyerDemandShare95WilsonCI : null;
+    const longitudinal = data.longitudinalComparison || {};
+    const mixText = mix.buyerDemandSharePct === null || mix.buyerDemandSharePct === undefined
+      ? "No current-window buyer/dealer listing sample for mix estimation."
+      : "Buyer share of current sampled listings: " + Number(mix.buyerDemandSharePct).toFixed(1) + "%";
+    const intervalText = interval ? "95% Wilson interval: " + Number(interval[0]).toFixed(1) + "%–" + Number(interval[1]).toFixed(1) + "%" : "95% interval unavailable for an empty sample.";
+    const pct = value => value === null || value === undefined ? "undefined (zero previous baseline)" : (Number(value) > 0 ? "+" : "") + Number(value).toFixed(1) + "%";
     el.supplyDemandResult.innerHTML=`<article class="supply-demand-result"><div class="supply-demand-grid">
       <div><span>Current buyer demand</span><strong>${Number(current.buyerDemandListings)||0}</strong></div><div><span>Current dealer supply</span><strong>${Number(current.dealerSupplyListings)||0}</strong></div>
       <div><span>Previous buyer demand</span><strong>${Number(previous.buyerDemandListings)||0}</strong></div><div><span>Previous dealer supply</span><strong>${Number(previous.dealerSupplyListings)||0}</strong></div>
       </div><p><strong>Outlook:</strong> ${esc(String(data.balance||"unknown").replaceAll("_"," "))}</p>
       <p class="listing-meta">Demand: ${esc(data.trends?.demand||"unknown")} · Supply: ${esc(data.trends?.supply||"unknown")} · Confidence: ${esc(data.confidence||"low")}</p>
       <p class="listing-meta">Directional next 30 days: ${Number(forecast.buyerDemandListings)||0} buyer posts, ${Number(forecast.dealerSupplyListings)||0} dealer listings, gap ${Number(forecast.gap)||0}.</p>
+      <h3>Observed listing mix</h3><p class="listing-meta">${esc(mixText)} · ${esc(intervalText)}</p>
+      <h3>Change vs previous 30 days</h3><p class="listing-meta">Buyer demand: ${Number(longitudinal.demandDelta)||0} listings (${esc(pct(longitudinal.demandChangePct))}) · Dealer supply: ${Number(longitudinal.supplyDelta)||0} listings (${esc(pct(longitudinal.supplyChangePct))})</p>
+      <p class="fraud-disclaimer">${esc(mix.interpretation || "The interval describes observed listing mix, not future demand.")}</p>
       <p class="fraud-disclaimer">${esc(data.disclaimer||"Directional estimate only; not a guarantee.")}</p></article>`;
     el.supplyDemandStatus.textContent="Analysis complete · "+(Number(data.sampleCount)||0)+" matching records sampled.";
   } catch(error) { el.supplyDemandStatus.textContent="Could not calculate outlook: "+(error.message||"please try again"); }
