@@ -68,3 +68,13 @@ def test_admin_service_reads_bounded_daily_partitions(monkeypatch):
     result = service.admin_behavioural_analytics(store, {"uid": "admin"}, {})
     assert result["currentWindowEvents"] == 1
     assert result["activeActors"] == 1
+
+
+def test_event_history_stays_private_and_timestamp_query_is_indexed():
+    import json
+    from pathlib import Path
+
+    rules = json.loads(Path(__file__).with_name("firebase-database.rules.json").read_text())["rules"]
+    assert rules["platformEvents"][".read"] is False
+    assert rules["platformEvents"][".write"] is False
+    assert rules["platformEvents"]["$year"]["$month"]["$day"][".indexOn"] == ["timestamp"]
