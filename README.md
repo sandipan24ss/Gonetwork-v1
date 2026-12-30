@@ -184,6 +184,8 @@ The counters are stored in Firebase rather than only in process memory, which is
 
 The per-IP throttle is explicitly best-effort and instance-local; the database-backed per-user limits are the main action-level control.
 
+**Frontend security headers on Vercel:** the frontend deployment includes `frontend/vercel.json`, which declares the browser security headers for Vercel. The `frontend/_headers` file is a Cloudflare Pages convention and is not read by Vercel. The Vercel project must use `frontend/` as its project root for that configuration to apply. The FastAPI backend separately adds its own response headers through the backend Guard. Confirm the deployed frontend response headers after each hosting configuration change; repository configuration alone does not prove what the live deployment is serving.
+
 ### Database rules: defence in depth
 
 The supplied `backend/firebase-database.rules.json` starts with global read and write denial. It then grants only narrowly scoped reads:
