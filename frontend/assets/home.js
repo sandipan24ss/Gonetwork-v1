@@ -15,6 +15,7 @@ import {
   auth,
   db,
   api,
+  apiRead,
   authenticate,
   authError,
   report,
@@ -169,7 +170,7 @@ async function loadRecommendations() {
   const note = document.getElementById("recommendationsNote");
   if (note) note.textContent = "Finding listings that match your saved interests…";
   try {
-    const result = await api("/market/recommendations", {});
+    const result = await apiRead("/market/recommendations", {});
     recommendedItems = Array.isArray(result.items) ? result.items.filter((item) => item?.post?.id) : [];
     if (note) note.textContent = recommendedItems.length
       ? "Ranked from your saved interests and recent listings. " + (result.note || "")
