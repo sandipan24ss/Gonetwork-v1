@@ -693,7 +693,8 @@ function cardHTML(post, query, own, interested) {
          : own
            ? `<button class="message-btn delete-btn" data-action="deletePost" data-arg="${id}" aria-label="Delete post: ${escapeHTML(post.product || "")}">Delete</button>`
            : `<button class="message-btn" data-action="startConversation" data-arg="${id}" aria-label="Message ${escapeHTML(post.author || "this buyer")} about ${escapeHTML(post.product || "this post")}">Message</button>
-        <button class="interest-btn ${interested ? "selected" : ""} ${busy[post.id] ? "pending" : ""}" data-action="toggleInterest" data-arg="${id}" aria-pressed="${interested}" aria-label="I'm interested in ${escapeHTML(post.product || "this post")}">${interested ? "✓ Interested" : "I'm interested"}</button>`
+        <button class="interest-btn ${interested ? "selected" : ""} ${busy[post.id] ? "pending" : ""}" data-action="toggleInterest" data-arg="${id}" aria-pressed="${interested}" aria-label="I'm interested in ${escapeHTML(post.product || "this post")}">${interested ? "✓ Interested" : "I'm interested"}</button>
+        <button class="message-btn" data-action="openReport" data-arg="${id}" aria-label="Report post: ${escapeHTML(post.product || "this post")}">Report</button>`
      }
     </div>
    </div>
@@ -799,6 +800,55 @@ async function deletePost(id) {
 }
 
 /* ---------- MESSAGES (own page: messages.html) ---------- */
+
+let reportTargetId = "";
+
+function openReport(postId) {
+  if (!user) {
+    openAuth("Log in to report a post.", () => openReport(postId));
+    return;
+  }
+  const post = findPost(postId);
+  if (!post || isOwn(post)) return;
+  reportTargetId = postId;
+  document.getElementById("reportPostLabel").textContent =
+    "Reporting: " + (post.product || "this post");
+  document.getElementById("reportReason").value = "";
+  document.getElementById("reportDetails").value = "";
+  document.getElementById("reportError").textContent = "";
+  document.getElementById("reportModal").classList.add("show");
+}
+
+const reportForm = document.getElementById("reportForm");
+reportForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!reportTargetId || !user) return;
+  const button = document.getElementById("submitReport");
+  const reason = document.getElementById("reportReason").value.trim();
+  const details = document.getElementById("reportDetails").value.trim();
+  const error = document.getElementById("reportError");
+  if (reason.length < 3) {
+    error.textContent = "Choose a reason before submitting.";
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "Submitting…";
+  error.textContent = "";
+  try {
+    await api("/post/report", {
+      id: reportTargetId,
+      reason: details ? reason + ": " + details : reason,
+    });
+    document.getElementById("reportModal").classList.remove("show");
+    toast("Report submitted. Thank you for helping keep GoNetwork safe.");
+    reportTargetId = "";
+  } catch (e) {
+    error.textContent = e.message || "Couldn't submit your report. Please try again.";
+  } finally {
+    button.disabled = false;
+    button.textContent = "Submit report";
+  }
+});
 
 function startConversation(postId, button) {
   if (!user) {
@@ -1239,6 +1289,7 @@ bindActions({
   showMyPosts,
   logout,
   startConversation,
+  openReport,
   toggleInterest,
   deletePost,
   withdrawDealer,
