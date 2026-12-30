@@ -41,6 +41,9 @@ const el = {
   geoClusterButton: $("refreshGeoClusters"),
   geoClusterStatus: $("geoClusterStatus"),
   geoClusters: $("geoClusters"),
+  behaviourButton: $("refreshBehaviour"),
+  behaviourStatus: $("behaviourStatus"),
+  behaviourSummary: $("behaviourSummary"),
   statusFilter: $("statusFilter"),
   whoAmI: $("whoAmI"),
   nearbyMigrationButton: $("rebuildNearbyIndex"),
@@ -214,7 +217,7 @@ function showDashboard() {
 }
 
 async function loadAll() {
-  await Promise.all([loadStats(), loadApplications(), loadReports(), loadPosts(), loadUsers(), loadGeoClusters()]);
+  await Promise.all([loadStats(), loadApplications(), loadReports(), loadPosts(), loadUsers(), loadGeoClusters(), loadBehaviouralAnalytics()]);
 }
 
 /* The tab came back (or the browser came back online): the dashboard numbers were read once and
@@ -561,6 +564,46 @@ async function loadGeoClusters() {
   } finally {
     busy(el.geoClusters, false);
     if (el.geoClusterButton) el.geoClusterButton.disabled = false;
+  }
+}
+
+
+/* ---------- aggregate behavioural analytics ---------- */
+el.behaviourButton?.addEventListener("click", loadBehaviouralAnalytics);
+
+async function loadBehaviouralAnalytics() {
+  if (!el.behaviourSummary) return;
+  busy(el.behaviourSummary, true);
+  if (el.behaviourButton) el.behaviourButton.disabled = true;
+  el.behaviourStatus.textContent = "Aggregating versioned platform events…";
+  try {
+    const data = await api("/admin/behavioural-analytics", {});
+    const current = Number(data.currentWindowEvents) || 0;
+    const previous = Number(data.previousWindowEvents) || 0;
+    const active = Number(data.activeActors) || 0;
+    const change = data.changePercent === null || data.changePercent === undefined
+      ? "No previous-window baseline"
+      : (Number(data.changePercent) > 0 ? "+" : "") + Number(data.changePercent).toFixed(1) + "% vs previous 30 days";
+    const counts = data.eventTypeCounts && typeof data.eventTypeCounts === "object"
+      ? Object.entries(data.eventTypeCounts).sort((a, b) => Number(b[1]) - Number(a[1]))
+      : [];
+    el.behaviourStatus.textContent = "Aggregate event sample · " + (Number(data.windowDays) || 30) + "-day windows · " + (data.direction || "steady") + " activity";
+    el.behaviourSummary.innerHTML = `<div class="behaviour-metrics">
+      <div><strong>${current}</strong><span>Events · last 30 days</span></div>
+      <div><strong>${previous}</strong><span>Events · prior 30 days</span></div>
+      <div><strong>${active}</strong><span>Active accounts · aggregate</span></div>
+    </div>
+    <p class="listing-meta">${esc(change)} · Direction: ${esc(data.direction || "steady")}</p>
+    <h3>Event categories</h3>
+    ${counts.length ? `<ul class="behaviour-types">${counts.map(([type, count]) => `<li><span>${esc(type)}</span><strong>${Number(count) || 0}</strong></li>`).join("")}</ul>` : '<p class="feed-note">No supported events in the current window.</p>'}
+    <p class="fraud-disclaimer">${esc(data.coverage || "Event logging coverage may be partial.")}</p>
+    <p class="listing-meta">${esc(data.privacy || "Only aggregate values are displayed.")}</p>`;
+  } catch (error) {
+    el.behaviourStatus.textContent = "Could not load behavioural analytics: " + (error.message || "please try again");
+    el.behaviourSummary.replaceChildren();
+  } finally {
+    busy(el.behaviourSummary, false);
+    if (el.behaviourButton) el.behaviourButton.disabled = false;
   }
 }
 
