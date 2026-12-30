@@ -36,7 +36,7 @@ def recommend(uid, posts, filters=None, now_ms=0):
     rows = _rows(posts)
     seeds = [
         (post_id, post) for post_id, post in rows
-        if post.get("uid") == uid and isinstance(post.get("interests"), dict)
+        if isinstance(post.get("interests"), dict)
         and bool(post["interests"].get(uid))
     ]
     seeds = seeds[-MAX_SEEDS:]
