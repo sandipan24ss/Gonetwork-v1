@@ -674,3 +674,13 @@ test("the load-more guard lives in exactly one place", () => {
   assert.match(home, /async function loadMore\([\s\S]{0,1200}?if \(loadingOlder \|\| !cursor\) return;/);
   assert.match(gb, /async function loadMore\([\s\S]{0,1200}?if \(!cursor \|\| loadingOlder\) return;/);
 });
+
+
+test("read-only API requests share only overlapping in-flight work", () => {
+  const core = readFileSync(join(root, "assets", "core.js"), "utf8");
+  assert.match(core, /export function apiRead\(/);
+  assert.match(core, /const existing = inFlightReads\.get\(key\)/);
+  assert.match(core, /inFlightReads\.delete\(key\)/);
+  assert.match(core, /api\(path, body, options\)/);
+  assert.match(core, /never cache a completed response/i);
+});
