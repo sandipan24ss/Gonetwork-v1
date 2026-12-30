@@ -837,7 +837,7 @@ reportForm?.addEventListener("submit", async (event) => {
   try {
     await api("/post/report", {
       id: reportTargetId,
-      reason: details ? reason + ": " + details : reason,
+      reason: (details ? reason + ": " + details : reason).slice(0, 300),
     });
     document.getElementById("reportModal").classList.remove("show");
     toast("Report submitted. Thank you for helping keep GoNetwork safe.");
