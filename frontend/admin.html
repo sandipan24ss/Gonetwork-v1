@@ -143,6 +143,20 @@
       <div id="geoClusters" aria-live="polite" aria-busy="false"></div>
     </section>
 
+    <section class="decision-panel" aria-labelledby="decisionTitle">
+      <h2 id="decisionTitle">Automated decision assessment</h2>
+      <p class="tracker-note">Combines listing verification, account risk, anomaly and dealer-trust signals to suggest an admin review outcome. It never takes enforcement action.</p>
+      <form id="decisionForm" class="fraud-form" novalidate>
+        <div class="field">
+          <label for="decisionListingId">Listing ID</label>
+          <input id="decisionListingId" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Enter a listing ID" required>
+        </div>
+        <button type="submit" class="dealer-cta" id="decisionButton">Assess decision</button>
+      </form>
+      <p id="decisionStatus" class="feed-note" role="status" aria-live="polite">Enter a listing ID to get a decision recommendation.</p>
+      <div id="decisionResult" aria-live="polite"></div>
+    </section>
+
     <h2 style="margin-top:28px">Users</h2>
     <div id="users" aria-live="polite"></div>
   </section>
