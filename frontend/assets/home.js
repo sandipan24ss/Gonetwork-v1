@@ -598,8 +598,8 @@ function renderFeed() {
     cachedNote +
     views.map((view) => view.html).join("") +
     loadMoreControl(list.length) +
-    (query && posts.length >= 100
-      ? '<p class="feed-note">Search covers the latest 100 posts.</p>'
+    (query && (cursor || posts.length >= 100)
+      ? '<p class="feed-note" role="status">Search covers posts currently loaded in the feed. Load older posts to expand your search.</p>'
       : "");
   feed.dataset.ids = list.map((post) => post.id).join(",");
   /* Remember what each card looked like, so a later snapshot can patch only what changed. */
@@ -613,10 +613,11 @@ function cardView(post, query) {
   const own = isOwn(post);
   const interested = isInterested(post);
   const html = cardHTML(post, query, own, interested);
+  const count = interestCount(post);
   return {
     id: post.id,
     html,
-    key: [html.length, post.created, interested ? 1 : 0, busy[post.id] ? 1 : 0, own ? 1 : 0].join(
+    key: [html.length, count, post.created, interested ? 1 : 0, busy[post.id] ? 1 : 0, own ? 1 : 0].join(
       ":",
     ),
   };
