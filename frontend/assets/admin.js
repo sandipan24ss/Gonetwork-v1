@@ -41,6 +41,13 @@ const el = {
   geoClusterButton: $("refreshGeoClusters"),
   geoClusterStatus: $("geoClusterStatus"),
   geoClusters: $("geoClusters"),
+  supplyDemandForm: $("supplyDemandForm"),
+  supplyCategory: $("supplyCategory"),
+  supplyProduct: $("supplyProduct"),
+  supplyLocation: $("supplyLocation"),
+  supplyDemandButton: $("supplyDemandButton"),
+  supplyDemandStatus: $("supplyDemandStatus"),
+  supplyDemandResult: $("supplyDemandResult"),
   statusFilter: $("statusFilter"),
   whoAmI: $("whoAmI"),
   nearbyMigrationButton: $("rebuildNearbyIndex"),
@@ -563,6 +570,50 @@ async function loadGeoClusters() {
     if (el.geoClusterButton) el.geoClusterButton.disabled = false;
   }
 }
+
+
+/* ---------- supply-demand market outlook ---------- */
+el.supplyDemandForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const filters = {
+    category: el.supplyCategory.value.trim(),
+    product: el.supplyProduct.value.trim(),
+    location: el.supplyLocation.value.trim(),
+  };
+  if (filters.product && filters.product.length < 2) {
+    el.supplyDemandStatus.textContent = "Product must be at least two characters.";
+    el.supplyProduct.focus();
+    return;
+  }
+  el.supplyDemandButton.disabled = true;
+  el.supplyDemandButton.textContent = "Calculating…";
+  el.supplyDemandStatus.textContent = "Comparing buyer and dealer listing history…";
+  el.supplyDemandResult.replaceChildren();
+  try {
+    const data = await api("/market/supply-demand-prediction", filters);
+    const current = data.current || {};
+    const previous = data.previous || {};
+    const forecast = data.directionalNext30DayEstimate || {};
+    el.supplyDemandResult.innerHTML = `<article class="supply-demand-result">
+      <div class="supply-demand-grid">
+        <div><span>Current buyer demand</span><strong>${Number(current.buyerDemandListings) || 0}</strong></div>
+        <div><span>Current dealer supply</span><strong>${Number(current.dealerSupplyListings) || 0}</strong></div>
+        <div><span>Previous buyer demand</span><strong>${Number(previous.buyerDemandListings) || 0}</strong></div>
+        <div><span>Previous dealer supply</span><strong>${Number(previous.dealerSupplyListings) || 0}</strong></div>
+      </div>
+      <p><strong>Outlook:</strong> ${esc(String(data.balance || "unknown").replaceAll("_", " "))}</p>
+      <p class="listing-meta">Demand trend: ${esc(data.trends?.demand || "unknown")} · Supply trend: ${esc(data.trends?.supply || "unknown")} · Confidence: ${esc(data.confidence || "low")}</p>
+      <p class="listing-meta">Directional next 30 days: ${Number(forecast.buyerDemandListings) || 0} buyer posts, ${Number(forecast.dealerSupplyListings) || 0} dealer listings, gap ${Number(forecast.gap) || 0}.</p>
+      <p class="fraud-disclaimer">${esc(data.disclaimer || "Directional estimate only; not a guarantee.")}</p>
+    </article>`;
+    el.supplyDemandStatus.textContent = "Analysis complete · " + (Number(data.sampleCount) || 0) + " matching records sampled.";
+  } catch (error) {
+    el.supplyDemandStatus.textContent = "Could not calculate outlook: " + (error.message || "please try again");
+  } finally {
+    el.supplyDemandButton.disabled = false;
+    el.supplyDemandButton.textContent = "Calculate outlook";
+  }
+});
 
 /* ---------- explainable fraud-risk review ---------- */
 el.fraudForm?.addEventListener("submit", async (event) => {
