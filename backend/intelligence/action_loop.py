@@ -142,9 +142,15 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
     group_rule_results = []
     for group_id, group in list(groups.items())[:300]:
         if isinstance(group, dict):
+            try:
+                duration_days = (
+                    int(group.get("deadline")) - int(group.get("created"))
+                ) / 86_400_000
+            except (TypeError, ValueError, OverflowError):
+                duration_days = 0
             rule = rules.evaluate_group(
                 group.get("minMembers"), group.get("maxMembers"),
-                group.get("deadlineDays", 1), group.get("targetPriceValue"),
+                duration_days, group.get("targetPriceValue"),
             )
             group_rule_results.append({"groupId": str(group_id), "allowed": rule.allowed, "code": rule.code})
     results["group_rules"] = group_rule_results
