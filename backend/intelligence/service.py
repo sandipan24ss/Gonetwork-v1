@@ -12,6 +12,8 @@ from intelligence import fraud
 from intelligence import behavioural
 from intelligence import transaction_risk
 from intelligence import pipeline
+from intelligence import graph as relationship_graph
+from intelligence import structural
 
 
 def _begin(store, user):
@@ -221,3 +223,20 @@ def admin_unified_assessment(store, user, data):
     return {"listingId": listing_id, "accountRisk": account.get("score", 0),
             "verificationStatus": verification.get("status", "unknown"),
             **result}
+
+
+def admin_structural_analysis(store, user, data):
+    """Admin-only aggregate structural analysis across a bounded marketplace snapshot."""
+    data = core.require_dict(data or {})
+    _begin(store, user)
+    snapshot = {
+        "users": store.recent("users", 300),
+        "dealers": store.recent("dealers", 300),
+        "posts": store.recent("posts", 500),
+        "groupBuys": store.recent("groupBuys", 300),
+        "groupMembers": store.recent("groupMembers", 300),
+        "interests": store.recent("interests", 300),
+        "moderationReports": store.recent("moderationReports", 300),
+    }
+    graph = relationship_graph.build_graph(snapshot)
+    return structural.analyse_structure(graph)
