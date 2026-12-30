@@ -59,8 +59,10 @@ This approach is intended to help buyers find nearby dealers and help local sell
 - Dealer applications and a verification workflow.
 - Verified dealer status is determined from backend/database state, not from a badge value supplied by the browser.
 - Search, category filters, interest actions, and direct messaging.
-- Group-buy creation, matching, joining, leaving, closing, progress, and group chat.
+- Group-buy creation, matching, joining, leaving, closing, progress, group chat, and a directional market-demand brief based on recent buyer posts.
+- Advertised-price intelligence and similar-post warnings before publishing; both are advisory and do not guarantee a fair price or prevent a user from posting.
 - Post editing, deletion, duplicate checks, and reporting.
+- A verified dealer directory that exposes public business profile fields only; private phone and proof fields are not included.
 - An admin area for dealer applications, users, posts, reports, and platform statistics.
 
 ---
@@ -227,6 +229,7 @@ The frontend is made of focused HTML pages and shared JavaScript/CSS modules rat
 | `post.html` | Create and manage product posts |
 | `nearby.html` | Location-based people and post discovery |
 | `dealer.html` | Dealer application and dealer-related experience |
+| `dealers.html` | Verified dealer directory |
 | `group-buys.html` | Group-buy discovery, creation, membership, and group progress |
 | `messages.html` | One-to-one conversations |
 | `admin.html` | Protected administration tools |
@@ -268,6 +271,7 @@ The project includes specific regression protections and fixes for issues encoun
 - Login panel sizing and internal scrolling on smaller screens.
 - Feed pagination to avoid loading the entire post history at once.
 - Group membership indexing to avoid a separate membership lookup for every group card; a bounded fallback is used if the index is unavailable.
+- Identical overlapping read-only API requests share one in-flight request; completed results are not cached, so later refreshes remain fresh.
 - Shared loading and reconnect handling to reduce stuck-page experiences when switching tabs or returning to the site.
 
 ### Search and pagination behaviour
@@ -286,14 +290,12 @@ Accessibility work includes semantic labels, visible keyboard focus, dialog focu
 
 ## 9. Testing and verification
 
-The repository contains **315 automated test declarations across the backend and frontend test suites**:
+The repository includes automated backend and frontend test suites:
 
-| Suite | Test declarations | What it covers |
-|---|---:|---|
-| Backend `test_backend.py` | 51 | Core API logic, validation, permissions, messages, groups, and rate-limit behaviour |
-| Backend `test_features.py` | 102 | Dealer applications, verification, image handling, admin controls, and added feature regressions |
-| Frontend Node test files | 162 | Configuration, helpers, pagination, authentication updates, session resume, recovery lifecycle, and regression behaviour |
-| **Total** | **315** | Backend and frontend automated test declarations |
+| Suite | What it covers |
+|---|---|
+| Backend pytest suite | Core API logic, validation, permissions, dealer workflows, location privacy, intelligence, and regression behaviour |
+| Frontend Node suite | Configuration, helpers, pagination, authentication updates, session resume, recovery lifecycle, and regression behaviour |
 
 The frontend also includes:
 - A smoke-check script for local imports, page asset references, and missing local links.
@@ -365,3 +367,18 @@ The platform helps users discover and coordinate; it does not guarantee the legi
 ## 12. Closing
 
 **GoNetwork connects local demand with local supply.** By bringing location-aware discovery, dealer connections, negotiation, and group buying into one platform, it aims to make finding the right people and reaching a better deal simpler, more organised, and more accessible.
+
+
+## 11. Suggested live demo flow
+
+A short walkthrough can show the complete buyer-to-dealer journey without implying that GoNetwork processes payments or guarantees a deal:
+
+1. **Start in the feed:** search for a product and show the category/location filters.
+2. **Show a buyer requirement:** open a post and explain how people can express interest and message the author.
+3. **Show nearby discovery:** explain that location sharing is optional, can be paused or deleted, and search results disclose distance bands rather than exact distances.
+4. **Show group buying:** open Group Buys, inspect an existing group, then show the demand brief for a product. Explain that it counts buyer posts in recent time windows, not completed purchases.
+5. **Show listing intelligence:** on Create Post, demonstrate advertised-price comparisons and similar-post warnings. Explain that these are advisory signals, not verified transaction prices or automatic moderation.
+6. **Show dealer trust boundaries:** open the verified dealer directory and explain that only approved/verified accounts appear, with private phone and proof fields excluded from the directory response.
+7. **Show reporting and administration:** demonstrate the user report flow and, if an authorised admin account is available, the admin review tools. Reports are allegations for human review, not proof of wrongdoing.
+
+**Demo integrity:** use accounts and records that are actually available in the environment. Do not present empty or unavailable data as a working live result, and do not claim a deployment is updated until the relevant frontend and backend deployments have been confirmed. A verified badge indicates GoNetwork's account approval state; it is not a guarantee of product quality, seller honesty, delivery, or transaction safety.
