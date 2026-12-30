@@ -301,7 +301,7 @@ function visibleGroups() {
   if (filter === "mine") list = list.filter(isMine);
   if (q)
     list = list.filter((g) => matchesSearch(q, [g.product, g.location, g.category, g.organizer]));
-  return paginate(list, PAGE_SIZE, pageIndex).items;
+  return list;
 }
 
 function unresolvedIds() {
@@ -335,26 +335,22 @@ async function loadMembership() {
     /* index missing or not readable: fall back below */
   }
 
-  /* 2. fallback: probe only what is visible and still unknown */
-  const ids = unresolvedIds().slice(0, PAGE_SIZE);
-  if (!ids.length) {
-    membershipReady = true;
-    render();
-    return;
-  }
-  ids.forEach((id) => probing.add(id));
-  await Promise.all(
-    ids.map(async (id) => {
+  /* 2. fallback: resolve every loaded group in bounded batches. */
+  while (ticket === membershipRequest && user && user.uid === me) {
+    const ids = unresolvedIds().slice(0, PAGE_SIZE);
+    if (!ids.length) break;
+    ids.forEach((id) => probing.add(id));
+    await Promise.all(ids.map(async (id) => {
       try {
         const s = await get(ref(db, "groupMembers/" + id + "/" + me));
         joined[id] = s.val() != null;
       } catch {
-        joined[id] = false; // never leave a group in an unknown state
+        joined[id] = false;
       } finally {
         probing.delete(id);
       }
-    }),
-  );
+    }));
+  }
   if (ticket !== membershipRequest || !user || user.uid !== me) return;
   membershipReady = groups.every((g) => isMine(g) || g.id in joined);
   render();
@@ -520,8 +516,9 @@ async function loadMore() {
   /* same trap as the feed: loadOlderGroups() refuses the call if `loadingOlder` is already set,
      so the caller must not set it first. */
   if (!cursor || loadingOlder) return;
+  const pending = loadOlderGroups(); // sets loadingOlder before its first await
   render(); // "Loading older groups…"
-  await loadOlderGroups();
+  await pending;
   loadingOlder = false;
   render();
   loadMembership(); // newly revealed groups have no membership answer yet
