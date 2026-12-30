@@ -21,7 +21,8 @@ def analyse_structure(graph):
         if not isinstance(row, dict):
             continue
         source, target, relation = row.get("from"), row.get("to"), row.get("type")
-        if source in nodes and target in nodes and isinstance(relation, str):
+        if (isinstance(source, str) and isinstance(target, str)
+                and source in nodes and target in nodes and isinstance(relation, str)):
             edge = (source, target, relation)
             if edge not in seen:
                 seen.add(edge)
@@ -56,20 +57,22 @@ def analyse_structure(graph):
         component_sizes.append(size)
     component_sizes.sort(reverse=True)
 
-    # Count multi-hop marketplace motifs without exposing their members.
-    edge_pairs = {(source, target, relation) for source, target, relation in edges}
-    user_post_group = set()
-    user_post_report = set()
+    # Count multi-hop marketplace motifs in linear time over the bounded edge set.
+    created_posts = set()
+    post_groups = {}
+    post_reports = {}
     dealer_post = set()
     for source, target, relation in edges:
         if relation == "created" and nodes.get(source) == "user" and nodes.get(target) == "post":
-            for left, right, rel in edge_pairs:
-                if left == target and rel == "organises" and nodes.get(right) == "group":
-                    user_post_group.add((source, target, right))
-                if left == target and rel == "has_report" and nodes.get(right) == "report":
-                    user_post_report.add((source, target, right))
-        if relation == "listed" and nodes.get(source) == "dealer" and nodes.get(target) == "post":
+            created_posts.add((source, target))
+        elif relation == "organises" and nodes.get(source) == "post" and nodes.get(target) == "group":
+            post_groups.setdefault(source, set()).add(target)
+        elif relation == "has_report" and nodes.get(source) == "post" and nodes.get(target) == "report":
+            post_reports.setdefault(source, set()).add(target)
+        elif relation == "listed" and nodes.get(source) == "dealer" and nodes.get(target) == "post":
             dealer_post.add((source, target))
+    user_post_group = sum(len(post_groups.get(post_id, ())) for _, post_id in created_posts)
+    user_post_report = sum(len(post_reports.get(post_id, ())) for _, post_id in created_posts)
 
     degrees = [incoming[node_id] + outgoing[node_id] for node_id in nodes]
     return {
