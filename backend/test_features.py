@@ -1902,7 +1902,7 @@ def test_nearby_search_filters_by_coordinates_and_post_content_without_leaking_c
     })
     assert out["count"] == 1
     assert out["results"][0]["id"] == "near-post"
-    assert out["results"][0]["distanceKm"] < 10
+    assert out["results"][0]["distanceBand"] == "under 5 km"
     assert "latitude" not in out["results"][0] and "longitude" not in out["results"][0]
 
 
@@ -1961,10 +1961,12 @@ def test_saving_nearby_location_writes_canonical_and_geohash_bucket():
     assert status["active"] is True and status["updated"] > 0
 
 
-def test_moving_location_atomically_removes_old_bucket():
+def test_moving_location_atomically_removes_old_bucket(monkeypatch):
     store = MemoryStore()
     logic.nearby_location(store, ME, {"action": "save", "latitude": 22.65, "longitude": 88.43})
     old = store.get(f"nearbyLocations/{ME['uid']}")["geohash"]
+    first_saved = store.get(f"nearbyLocations/{ME['uid']}")["updated"]
+    monkeypatch.setattr(logic.core, "now_ms", lambda: first_saved + 86_400_001)
     logic.nearby_location(store, ME, {"action": "save", "latitude": 26.85, "longitude": 80.95})
     new = store.get(f"nearbyLocations/{ME['uid']}")["geohash"]
     assert old != new
@@ -2010,7 +2012,7 @@ def test_indexed_nearby_search_never_downloads_all_saved_locations():
     result = logic.nearby_search(store, ME, {"radius": 10})
     assert result["count"] == 1
     assert result["results"][0]["uid"] == OTHER["uid"]
-    assert result["results"][0]["distanceKm"] < 1
+    assert result["results"][0]["distanceBand"] == "under 5 km"
 
 
 def test_nearby_search_uses_legacy_fallback_until_backfill_is_complete():
