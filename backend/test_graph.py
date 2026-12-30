@@ -52,3 +52,24 @@ def test_graph_is_deterministic_and_respects_limits():
     graph = build_graph(data, max_nodes=2, max_edges=2)
     assert len(graph["nodes"]) <= 2
     assert len(graph["edges"]) <= 2
+
+
+
+def test_graph_bounds_nested_group_members_and_interest_expansion():
+    members = {f"user-{index}": {"joined": index} for index in range(10000)}
+    interests = [f"interest-{index}" for index in range(10000)]
+    graph = build_graph({
+        "groupBuys": {"g1": {"product": "Bulk order"}},
+        "groupMembers": {"g1": members},
+        "interests": {"u1": interests},
+    })
+    assert graph["truncated"] is True
+    assert len(graph["nodes"]) <= 1000
+    assert len(graph["edges"]) <= 3000
+
+
+def test_graph_bounds_top_level_snapshot_collections():
+    users = {f"user-{index}": {"name": f"User {index}"} for index in range(1500)}
+    graph = build_graph({"users": users})
+    assert graph["truncated"] is True
+    assert len(graph["nodes"]) <= 1000
