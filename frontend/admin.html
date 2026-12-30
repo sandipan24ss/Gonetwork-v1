@@ -131,6 +131,18 @@
       <div id="fraudResult" aria-live="polite"></div>
     </section>
 
+    <section class="fraud-panel" aria-labelledby="transactionRiskTitle">
+      <h2 id="transactionRiskTitle">Group transaction-risk assessment</h2>
+      <p class="tracker-note">Checks group membership consistency, member limits and lifecycle timestamps. This is not payment-fraud detection; completed payments are not recorded by GoNetwork.</p>
+      <form id="transactionRiskForm" class="fraud-form" novalidate>
+        <div class="field"><label for="transactionGroupId">Group ID</label>
+          <input id="transactionGroupId" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Enter a group-buy ID" required></div>
+        <button type="submit" class="dealer-cta" id="transactionRiskButton">Assess group</button>
+      </form>
+      <p id="transactionRiskStatus" class="feed-note" role="status" aria-live="polite">Enter a group ID to run an assessment.</p>
+      <div id="transactionRiskResult" aria-live="polite"></div>
+    </section>
+
     <section class="geo-cluster-panel" aria-labelledby="geoClusterTitle">
       <div class="geo-cluster-heading">
         <div>
