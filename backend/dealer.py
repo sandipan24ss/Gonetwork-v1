@@ -598,6 +598,7 @@ def admin_decide_dealer(store, user, data):
 
     approved = decision == "approve"
     now = core.now_ms()
+    before_suite = action_loop.run_analyzer_suite(store, target, now_ms=now)
     updates = {
         f"dealers/{target}/status": "approved" if approved else "rejected",
         f"dealers/{target}/verified": approved,
@@ -621,6 +622,7 @@ def admin_decide_dealer(store, user, data):
                                   user["uid"], "dealer", target)
     store.update(updates)
     _audit(store, user, "dealer_" + decision, target)
+    after_suite = action_loop.run_analyzer_suite(store, target, now_ms=core.now_ms())
 
     # Re-read persisted state after the admin decision; do not report success based only
     # on the write request returning without an exception.
@@ -634,9 +636,18 @@ def admin_decide_dealer(store, user, data):
         "dealer_verified_flag_persisted": saved_dealer.get("verified") is approved,
         "user_verified_flag_persisted": isinstance(saved_user, dict) and saved_user.get("verified") is approved,
         "all_listing_badges_synced": all(post.get("verified") is approved for post in dealer_posts),
+        "dealer_listing_risk_metric_reduced": (
+            action_loop.verify_metric_reduction(
+                before_suite, after_suite, "verifiedDealerListings"
+            )["verified"] if not approved else
+            after_suite.get("metrics", {}).get("dealerStatus") == "approved"
+        ),
+        "pre_action_analyzer_suite_completed": before_suite.get("ok") is True,
+        "post_action_analyzer_suite_completed": after_suite.get("ok") is True,
     }
     verification = action_loop.verify_checks(checks)
     return {"ok": verification["verified"], "actionApplied": True, "verification": verification,
+            "analyzerSuite": {"before": before_suite, "after": after_suite},
             "uid": target, "verified": approved, "status": "approved" if approved else "rejected",
             "updatedListings": refreshed_posts}
 
@@ -691,6 +702,8 @@ def admin_delete_post(store, user, data):
         raise NotFound("That post no longer exists.")
     reason = core.text(data.get("reason"), "Reason", max_len=300, required=False)
     linked_reports = _matching(store, "moderationReports", "postId", post_id)
+    target_uid = post.get("uid") if isinstance(post.get("uid"), str) else user["uid"]
+    before_suite = action_loop.run_analyzer_suite(store, target_uid, post_id, core.now_ms())
     updates = {
         f"posts/{post_id}": None,
         f"listingChecks/{post_id}": None,
@@ -718,12 +731,19 @@ def admin_delete_post(store, user, data):
     remaining_reports = _matching(store, "moderationReports", "postId", post_id)
     open_remaining = sum(1 for row in remaining_reports.values()
                          if isinstance(row, dict) and row.get("status") == "open")
+    after_suite = action_loop.run_analyzer_suite(store, target_uid, post_id, core.now_ms())
     verification = action_loop.verify_checks({
         "listing_removed": store.get(f"posts/{post_id}") is None,
         "linked_reports_resolved": open_remaining == 0,
+        "open_report_risk_metric_not_increased": action_loop.verify_metric_reduction(
+            before_suite, after_suite, "openReportsForListing"
+        )["verified"],
+        "pre_action_analyzer_suite_completed": before_suite.get("ok") is True,
+        "post_action_analyzer_suite_completed": after_suite.get("ok") is True,
     })
     return {"ok": verification["verified"], "actionApplied": True,
-            "verification": verification, "postId": post_id}
+            "verification": verification, "analyzerSuite": {"before": before_suite, "after": after_suite},
+            "postId": post_id}
 
 
 def _post_authors(store, sample):
@@ -919,6 +939,9 @@ def admin_close_report(store, user, data):
     before_rows = _matching(store, "moderationReports", "postId", post_id) if post_id else {report_id: report}
     before_open = sum(1 for row in before_rows.values()
                       if isinstance(row, dict) and row.get("status") == "open")
+    target_post = store.get("posts/" + post_id) if isinstance(post_id, str) and post_id else None
+    target_uid = target_post.get("uid") if isinstance(target_post, dict) and isinstance(target_post.get("uid"), str) else report.get("reporter") or user["uid"]
+    before_suite = action_loop.run_analyzer_suite(store, target_uid, post_id, core.now_ms())
     store.update(
         {
             f"moderationReports/{report_id}/status": "closed",
@@ -930,6 +953,22 @@ def admin_close_report(store, user, data):
     after_rows = _matching(store, "moderationReports", "postId", post_id) if post_id else {report_id: saved}
     after_open = sum(1 for row in after_rows.values()
                      if isinstance(row, dict) and row.get("status") == "open")
-    verification = action_loop.verify_reduction(before_open, after_open)
+    after_suite = action_loop.run_analyzer_suite(store, target_uid, post_id, core.now_ms())
+    reduction = action_loop.verify_reduction(before_open, after_open)
+    verification = action_loop.verify_checks({
+        "target_report_findings_reduced": reduction["verified"],
+        "open_report_risk_metric_not_increased": action_loop.verify_metric_reduction(
+            before_suite, after_suite, "openReportsForListing"
+        )["verified"],
+        "pre_action_analyzer_suite_completed": before_suite.get("ok") is True,
+        "post_action_analyzer_suite_completed": after_suite.get("ok") is True,
+    })
+    verification.update({
+        "findingsBefore": reduction["findingsBefore"],
+        "findingsAfter": reduction["findingsAfter"],
+        "resolved": reduction["resolved"],
+        "improved": reduction["improved"],
+    })
     return {"ok": verification["verified"], "actionApplied": True,
-            "verification": verification, "reportId": report_id}
+            "verification": verification, "analyzerSuite": {"before": before_suite, "after": after_suite},
+            "reportId": report_id}

@@ -246,30 +246,31 @@ def test_interest_toggle(store):
         logic.toggle_interest(store, OTHER, {"id": "nope"})
 
 
-def test_interest_count_uses_shallow_count_instead_of_reading_all_members():
-    class CountingStore(MemoryStore):
+def test_interest_toggle_uses_one_parent_transaction_for_consistent_count():
+    class TransactionStore(MemoryStore):
         def __init__(self):
             super().__init__()
-            self.counted = []
-            self.interest_reads = 0
+            self.transactions = []
+
+        def transaction(self, path, fn):
+            if path.startswith("posts/"):
+                self.transactions.append(path)
+            return super().transaction(path, fn)
 
         def count(self, path):
-            self.counted.append(path)
-            return 1
+            raise AssertionError("interest count must come from the committed transaction")
 
-        def get(self, path):
-            if path.endswith("/interests"):
-                self.interest_reads += 1
-                raise AssertionError("interest rows must not be downloaded to count them")
-            return super().get(path)
-
-    store = CountingStore()
+    store = TransactionStore()
     post_id = logic.create_post(store, ME, GOOD_POST)["id"]
-    result = logic.toggle_interest(store, OTHER, {"id": post_id})
+    first = logic.toggle_interest(store, OTHER, {"id": post_id})
+    second_user = {"uid": "thirdUid789", "email": "", "name": ""}
+    second = logic.toggle_interest(store, second_user, {"id": post_id})
+    removed = logic.toggle_interest(store, OTHER, {"id": post_id})
 
-    assert result == {"interested": True, "count": 1}
-    assert store.counted == [f"posts/{post_id}/interests"]
-    assert store.interest_reads == 0
+    assert first == {"interested": True, "count": 1}
+    assert second == {"interested": True, "count": 2}
+    assert removed == {"interested": False, "count": 1}
+    assert store.transactions == [f"posts/{post_id}/interests"] * 3
 
 
 # ---------------- profile
@@ -343,10 +344,24 @@ def test_pair_rate_limit_is_per_person(store):
 
 def test_mark_read(store):
     logic.send_message(store, ME, {"to": OTHER["uid"], "text": "hi"}, lookup_ok)
-    logic.mark_read(store, OTHER, {"to": ME["uid"]})
+    result = logic.mark_read(store, OTHER, {"to": ME["uid"]})
+    assert result == {"ok": True, "updated": True}
     assert store.get(f"userChats/{OTHER['uid']}/{logic.chat_id(ME['uid'], OTHER['uid'])}")["unread"] is False
-    logic.mark_read(store, OTHER, {"to": "unknownUid99"})  # no chat: harmless, creates nothing
+    missing = logic.mark_read(store, OTHER, {"to": "unknownUid99"})
+    assert missing == {"ok": True, "updated": False}
     assert store.get("userChats/otherUid456/" + logic.chat_id("otherUid456", "unknownUid99")) is None
+
+
+def test_mark_read_reports_unconfirmed_persistence():
+    class IgnoringStore(MemoryStore):
+        def update(self, updates):
+            if not all(path.endswith("/unread") for path in updates):
+                super().update(updates)
+
+    store = IgnoringStore()
+    logic.send_message(store, ME, {"to": OTHER["uid"], "text": "hi"}, lookup_ok)
+    with pytest.raises(core.ServiceUnavailable):
+        logic.mark_read(store, OTHER, {"to": ME["uid"]})
 
 
 # ---------------- group buys

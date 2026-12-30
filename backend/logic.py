@@ -234,24 +234,25 @@ def toggle_interest(store, user, data):
     post = _get_post(store, post_id)
     if post.get("uid") == user["uid"]:
         raise ValidationError("You can't show interest in your own post.")
-    path = f"posts/{post_id}/interests/{user['uid']}"
+    path = f"posts/{post_id}/interests"
     seen = {}
 
     def flip(current):
-        # one transaction decides "was I interested?" and writes the answer, so two taps racing
-        # each other cannot both read the same old value and leave the wrong final state.
-        seen["interested"] = not bool(current)
-        return True if seen["interested"] else None
+        # Toggle the complete map in one RTDB transaction. A child transaction followed by
+        # a separate count read can return a count from a different concurrent state.
+        interests = dict(current) if isinstance(current, dict) else {}
+        if bool(interests.get(user["uid"])):
+            interests.pop(user["uid"], None)
+            seen["interested"] = False
+        else:
+            interests[user["uid"]] = True
+            seen["interested"] = True
+        return interests or None
 
-    store.transaction(path, flip)
-    interested = seen["interested"]
-    count = getattr(store, "count", None)
-    if callable(count):
-        total = count(f"posts/{post_id}/interests")
-    else:
-        interests = store.get(f"posts/{post_id}/interests")
-        total = len(interests) if isinstance(interests, dict) else 0
-    return {"interested": interested, "count": total}
+    committed = store.transaction(path, flip)
+    interests = committed if isinstance(committed, dict) else {}
+    total = sum(1 for value in interests.values() if value)
+    return {"interested": seen.get("interested", False), "count": total}
 
 
 def save_profile(store, user, data, on_name_change=core.set_display_name):
@@ -343,9 +344,12 @@ def mark_read(store, user, data):
     to = core.uid(core.require_dict(data).get("to"), "Recipient")
     _begin(store, user, "read")
     path = f"userChats/{user['uid']}/{chat_id(user['uid'], to)}"
-    if store.get(path):
-        store.update({f"{path}/unread": False})
-    return {"ok": True}
+    if not store.get(path):
+        return {"ok": True, "updated": False}
+    store.update({f"{path}/unread": False})
+    if store.get(f"{path}/unread") is not False:
+        raise core.ServiceUnavailable("Could not confirm the read receipt. Please try again.")
+    return {"ok": True, "updated": True}
 
 
 # --------------------------------------------------------------------------- group buys

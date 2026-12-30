@@ -52,6 +52,23 @@ def test_fraud_caps_score_and_ignores_reports_not_linked_to_owned_posts():
     assert result["automatedAction"] is False
 
 
+def test_fraud_exposes_reports_filed_as_neutral_context_not_risk():
+    posts = {"owned": {"uid": UID, "created": NOW}}
+    reports = {
+        "filed1": {"postId": "other1", "reporter": UID, "status": "open"},
+        "filed2": {"postId": "other2", "reporter": UID, "status": "closed"},
+    }
+    result = assess_user(UID, posts, reports, NOW)
+    assert result["score"] == 0
+    assert result["signals"] == []
+    assert result["contextSignals"] == [{
+        "code": "reports_filed_by_account",
+        "count": 2,
+        "riskPoints": 0,
+        "interpretation": "Context only; reports filed by this account are not treated as fraud evidence.",
+    }]
+
+
 @pytest.mark.parametrize("created", [None, "NaN", "not-a-time", -1, NOW + 999_999_999])
 def test_anomaly_timestamp_fixtures_are_reported_without_crashing(created):
     result = assess_posts({"p": {"uid": "u", "product": "Rice",
@@ -100,6 +117,7 @@ def test_dense_graph_is_deterministic_and_obeys_node_edge_limits():
     assert len(graph["edges"]) <= 350
     assert graph == build_graph(snapshot, max_nodes=180, max_edges=350)
     assert graph["truncated"] is True
+    assert graph["truncationReasons"]
 
 
 @pytest.mark.parametrize("direction", ["out", "in"])
@@ -122,6 +140,20 @@ def test_graph_impact_reports_only_reachable_nodes():
     impact = impact_analysis(graph, "user:a")
     assert impact["impactCount"] == 2
     assert impact["byType"] == {"post": 1, "report": 1}
+
+
+def test_post_interest_edges_target_the_real_post_node():
+    graph = build_graph({
+        "users": {"viewer1": {"name": "Viewer"}},
+        "posts": {"listing1": {
+            "uid": "seller1", "product": "Rice",
+            "interests": {"viewer1": True},
+        }},
+    })
+    assert {"from": "user:viewer1", "to": "post:listing1", "type": "interested_in"} in graph["edges"]
+    assert not any(node["id"] == "interest:listing1" for node in graph["nodes"])
+    impact = impact_analysis(graph, "user:viewer1")
+    assert {"id": "post:listing1", "depth": 1} in impact["nodes"]
 
 
 @pytest.mark.parametrize("score", [None, "bad", float("nan"), float("inf"), -500, 500])

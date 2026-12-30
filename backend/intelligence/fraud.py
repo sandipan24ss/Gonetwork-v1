@@ -26,6 +26,12 @@ def assess_user(user_id, posts, reports, now_ms):
         and str(row.get("postId") or "") in post_ids
     ]
     reported_post_ids = {str(row.get("postId")) for row in open_reports}
+    # Reports filed by this account are surfaced as context too. They are not added to the
+    # fraud score: legitimate reporting must never be treated as evidence of misconduct.
+    filed_reports = [
+        row for row in (reports.values() if isinstance(reports, dict) else [])
+        if isinstance(row, dict) and row.get("reporter") == user_id
+    ]
     reporter_ids = {
         str(row.get("reporter")) for row in open_reports
         if isinstance(row.get("reporter"), str) and row.get("reporter")
@@ -75,11 +81,20 @@ def assess_user(user_id, posts, reports, now_ms):
 
     score = min(100, score)
     level = "high" if score >= 40 else "medium" if score >= 20 else "low"
+    context_signals = []
+    if filed_reports:
+        context_signals.append({
+            "code": "reports_filed_by_account",
+            "count": len(filed_reports),
+            "riskPoints": 0,
+            "interpretation": "Context only; reports filed by this account are not treated as fraud evidence.",
+        })
     return {
         "uid": user_id,
         "score": score,
         "level": level,
         "signals": signals,
+        "contextSignals": context_signals,
         "sampledPosts": len(owned),
         "sampleLimit": MAX_POST_SAMPLE,
         "confidence": "medium" if len(owned) >= 5 else "low",

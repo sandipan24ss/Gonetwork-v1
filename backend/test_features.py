@@ -989,7 +989,7 @@ def test_the_interest_toggle_is_one_atomic_step():
     """A double tap cannot leave a stale state: each tap is decided inside a transaction."""
     store = MemoryStore()
     pid = logic.create_post(store, ME, GOOD_POST)["id"]
-    path = f"posts/{pid}/interests/{OTHER['uid']}"
+    path = f"posts/{pid}/interests"
     seen = []
     original = store.transaction
 
@@ -2125,7 +2125,7 @@ def test_structural_graph_reads_post_nested_interests():
     graph = relationship_graph.build_graph(snapshot)
     assert {
         "from": "user:buyer-1",
-        "to": "interest:post-1",
+        "to": "post:post-1",
         "type": "interested_in",
     } in graph["edges"]
 

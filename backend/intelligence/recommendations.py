@@ -33,13 +33,21 @@ def recommend(uid, posts, filters=None, now_ms=0):
     query_product = str(filters.get("product") or "").strip()[:80]
     query_category = str(filters.get("category") or "").strip()[:60]
     query_location = str(filters.get("location") or "").strip()[:80]
-    rows = _rows(posts)
+    # Firebase map iteration order is not a stable ranking contract. Sort by ID first,
+    # then choose the most recent seeds with an ID tie-breaker.
+    rows = sorted(_rows(posts), key=lambda item: item[0])
     seeds = [
         (post_id, post) for post_id, post in rows
         if isinstance(post.get("interests"), dict)
         and bool(post["interests"].get(uid))
     ]
-    seeds = seeds[-MAX_SEEDS:]
+    def seed_order(item):
+        try:
+            created = int(item[1].get("created") or 0)
+        except (TypeError, ValueError, OverflowError):
+            created = 0
+        return created, item[0]
+    seeds = sorted(seeds, key=seed_order)[-MAX_SEEDS:]
     seed_products = [post.get("product", "") for _, post in seeds if post.get("product")]
     seed_categories = [str(post.get("category") or "").casefold() for _, post in seeds if post.get("category")]
     seed_locations = [str(post.get("location") or "").casefold() for _, post in seeds if post.get("location")]
@@ -114,7 +122,9 @@ def recommend(uid, posts, filters=None, now_ms=0):
         }
         ranked.append({"post": safe_post, "score": score, "reasons": reasons})
 
-    ranked.sort(key=lambda item: (item["score"], item["post"]["created"]), reverse=True)
+    ranked.sort(key=lambda item: (
+        -item["score"], -item["post"]["created"], item["post"]["id"]
+    ))
     return {
         "items": ranked[:MAX_RESULTS], "seedCount": len(seeds),
         "sampledListings": len(rows),
