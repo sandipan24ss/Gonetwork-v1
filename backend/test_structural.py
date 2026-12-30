@@ -23,7 +23,7 @@ def test_structural_analysis_counts_components_degrees_and_motifs():
     assert result["nodeCount"] == 6
     assert result["edgeCount"] == 4
     assert result["weakComponentCount"] == 2
-    assert result["largestComponentNodes"] == 4
+    assert result["largestComponentNodes"] == 5
     assert result["isolatedNodeCount"] == 1
     assert result["structuralPatterns"] == {
         "userPostGroupPaths": 1, "userPostReportPaths": 1, "dealerPostLinks": 1
