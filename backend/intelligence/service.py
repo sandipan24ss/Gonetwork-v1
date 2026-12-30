@@ -11,6 +11,7 @@ from intelligence import decision_engine
 from intelligence import fraud
 from intelligence import behavioural
 from intelligence import transaction_risk
+from intelligence import pipeline
 
 
 def _begin(store, user):
@@ -161,3 +162,62 @@ def admin_decision_assessment(store, user, data):
     result = decision_engine.decide_listing(verification, account_risk.get("score", 0),
         anomaly_row.get("priority") if isinstance(anomaly_row, dict) else None, trust_score, listing_reports)
     return {"listingId": listing_id, **result}
+
+
+def admin_unified_assessment(store, user, data):
+    """Run available listing/account analyzers and combine them into one deterministic result."""
+    data = core.require_dict(data or {})
+    listing_id = core.key(data.get("listingId"), "Listing")
+    post = store.get("posts/" + listing_id)
+    if not isinstance(post, dict):
+        raise core.NotFound("Listing not found.")
+
+    posts = store.recent("posts", 500)
+    reports = store.recent("moderationReports", 500)
+    uid = post.get("uid") if isinstance(post.get("uid"), str) else ""
+    now = core.now_ms()
+
+    account = fraud.assess_user(uid, posts, reports, now) if uid else {"score": 0, "confidence": "low", "signals": []}
+    anomaly_result = anomaly.assess_posts(posts, now)
+    anomaly_row = next((row for row in anomaly_result.get("anomalies", [])
+                        if row.get("postId") == listing_id), None)
+    open_reports = sum(1 for row in (reports.values() if isinstance(reports, dict) else [])
+                       if isinstance(row, dict) and row.get("postId") == listing_id
+                       and row.get("status") == "open")
+    verification = store.get("listingChecks/" + listing_id)
+    if not isinstance(verification, dict):
+        verification = {"status": post.get("verificationStatus", "unknown")}
+    dealer_score = None
+    if post.get("type") == "Dealer" and uid:
+        dealer_row = store.get("dealers/" + uid)
+        dealer_score = market.dealer_trust_assessment(uid, dealer_row, posts, reports)
+
+    verification_score = (100 if verification.get("status") == "rejected" else
+                          45 if verification.get("status") in ("review_required", "unknown") else 0)
+    anomaly_score = (100 if anomaly_row and anomaly_row.get("priority") == "high" else
+                     50 if anomaly_row else 0)
+    assessments = {
+        "listing_verification": {
+            "score": verification_score,
+            "confidence": "medium" if verification.get("status") != "unknown" else "low",
+            "signals": verification.get("flags", []) if isinstance(verification.get("flags"), list) else [],
+        },
+        "account_risk": {"score": account.get("score", 0),
+                         "confidence": account.get("confidence", "low"),
+                         "signals": account.get("signals", [])},
+        "anomaly": {"score": anomaly_score,
+                    "confidence": anomaly_result.get("confidence", "low"),
+                    "signals": anomaly_row.get("signals", []) if isinstance(anomaly_row, dict) else []},
+        "open_reports": {"score": min(100, open_reports * 25),
+                         "confidence": "medium" if open_reports else "low",
+                         "signals": [{"code": "OPEN_LISTING_REPORTS", "count": open_reports}] if open_reports else []},
+        "dealer_trust": ({"score": 100 - dealer_score.get("score", 50),
+                          "confidence": dealer_score.get("confidence", "low"),
+                          "signals": dealer_score.get("signals", [])}
+                         if isinstance(dealer_score, dict) else {"available": False}),
+        "group_lifecycle": {"available": False},
+    }
+    result = pipeline.combine_assessments(assessments)
+    return {"listingId": listing_id, "accountRisk": account.get("score", 0),
+            "verificationStatus": verification.get("status", "unknown"),
+            **result}
