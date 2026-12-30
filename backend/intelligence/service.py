@@ -1,9 +1,11 @@
 """Thin authenticated service handlers for bounded market-intelligence engines."""
+from datetime import datetime, timedelta, timezone
 import core
 from intelligence import group_optimization
 from intelligence import market
 from intelligence import anomaly
 from intelligence import geospatial
+from intelligence import behavioural
 
 
 def _begin(store, user):
@@ -60,17 +62,37 @@ def admin_anomaly_assessment(store, user, data):
     return anomaly.assess_posts(store.recent("posts", anomaly.SAMPLE_LIMIT), core.now_ms())
 
 
-
 def admin_geospatial_clusters(store, user, data):
     """Admin-only coarse market clusters, built only from explicitly opted-in users."""
     data = core.require_dict(data or {})
     _begin(store, user)
     posts = store.recent("posts", 500)
     locations = {}
-    # Bound location reads to the distinct authors in the sampled post window.
     post_rows = posts.values() if isinstance(posts, dict) else posts if isinstance(posts, list) else []
     for post in post_rows:
         uid = post.get("uid") if isinstance(post, dict) else None
         if isinstance(uid, str) and uid and uid not in locations:
             locations[uid] = store.get("nearbyLocations/" + uid)
     return geospatial.cluster_market(posts, locations, min_users=3, max_clusters=25)
+
+
+def admin_behavioural_analytics(store, user, data):
+    """Admin-only aggregate activity trends; never returns individual behaviour profiles."""
+    core.require_dict(data or {})
+    now = core.now_ms()
+    today = datetime.fromtimestamp(now / 1000, tz=timezone.utc).date()
+    records = []
+    for offset in range(60):
+        day = today - timedelta(days=offset)
+        path = f"platformEvents/{day:%Y}/{day:%m}/{day:%d}"
+        if callable(getattr(store, "recent_by", None)):
+            rows = store.recent_by(path, "timestamp", behavioural.MAX_EVENTS_PER_DAY)
+        else:
+            raw = store.get(path)
+            items = raw.values() if isinstance(raw, dict) else raw if isinstance(raw, list) else []
+            rows = sorted(
+                (row for row in items if isinstance(row, dict)),
+                key=lambda row: row.get("timestamp", 0) if isinstance(row.get("timestamp"), (int, float)) else 0,
+            )[-behavioural.MAX_EVENTS_PER_DAY:]
+        records.append(rows)
+    return behavioural.analyse_events(records, now)
