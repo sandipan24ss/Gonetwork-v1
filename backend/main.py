@@ -90,6 +90,7 @@ ROUTES = {
     "/api/dealer/apply": dealer.apply_dealer,
     "/api/dealer/withdraw": dealer.withdraw_application,
     "/api/dealer/me": dealer.my_dealer,
+    "/api/dealer/directory": dealer.verified_dealer_directory,
     "/api/images/rules": dealer.image_upload_rules,
     "/api/post/images": dealer.attach_images,
     "/api/admin/login": dealer.admin_login,

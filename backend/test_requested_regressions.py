@@ -99,3 +99,31 @@ def test_rejecting_dealer_revokes_badges_on_existing_dealer_posts():
     assert result["updatedListings"] == 1
     assert store.get("posts/dealerPost1/verified") is False
     assert store.get("posts/buyerPost/verified") is False
+
+
+def test_verified_dealer_directory_only_exposes_approved_public_fields():
+    store = MemoryStore({
+        "dealers": {
+            "verifiedUid1": {
+                "status": "approved", "verified": True, "name": "A Seller",
+                "business": "A Store", "location": "Malbazar", "about": "Local electronics dealer.",
+                "phone": "+91 98765 43210", "proof": {"url": "https://private.example/proof.jpg"},
+            },
+            "pendingUid2": {
+                "status": "pending", "verified": False, "business": "Pending Store",
+                "location": "Jalpaiguri",
+            },
+            "unverifiedUid3": {
+                "status": "approved", "verified": False, "business": "Unverified Store",
+            },
+        }
+    })
+    result = dealer.verified_dealer_directory(store, ME, {})
+    assert result["count"] == 1
+    item = result["items"][0]
+    assert item["business"] == "A Store"
+    assert item["location"] == "Malbazar"
+    assert item["verified"] is True
+    assert "phone" not in item and "proof" not in item
+    assert "Pending Store" not in str(result)
+    assert "Unverified Store" not in str(result)

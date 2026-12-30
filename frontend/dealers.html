@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Verified dealers - GoNetwork</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/a11y.css">
+<link rel="stylesheet" href="assets/dealers.css">
+</head>
+<body>
+<a class="skip-link" href="#directoryMain">Skip to verified dealers</a>
+<header style="padding:14px 18px;border-bottom:1px solid var(--line);background:var(--surface)"><a href="home.html">← GoNetwork</a></header>
+<main id="directoryMain" class="directory-main" tabindex="-1">
+<h1>Verified dealer directory</h1>
+<p class="directory-note">Browse businesses approved by GoNetwork. Verification is an account review, not a guarantee of product quality or transaction safety. Contact sellers through GoNetwork messages.</p>
+<p id="directoryStatus" role="status" aria-live="polite">Checking verified dealers…</p>
+<div id="dealerDirectory" class="directory-list"></div>
+</main>
+<script src="assets/session.js" defer></script>
+<script type="module" src="assets/dealers.js"></script>
+<script src="assets/a11y.js" defer></script>
+<script src="assets/offline.js" defer></script>
+</body>
+</html>

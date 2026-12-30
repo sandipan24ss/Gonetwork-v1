@@ -222,6 +222,30 @@ def withdraw_application(store, user, data):
     return {"ok": True, "status": "withdrawn"}
 
 
+def verified_dealer_directory(store, user, data):
+    """Return a small public profile for verified dealers only; never expose proof or phone."""
+    core.require_dict(data or {})
+    core.hit(store, user["uid"], "any")
+    rows = store.recent("dealers", 200)
+    items = []
+    for uid, row in (rows.items() if isinstance(rows, dict) else []):
+        if not isinstance(row, dict):
+            continue
+        if row.get("status") != "approved" or row.get("verified") is not True:
+            continue
+        items.append({
+            "uid": str(uid),
+            "name": str(row.get("name") or "GoNetwork dealer")[:80],
+            "business": str(row.get("business") or "Verified business")[:80],
+            "location": str(row.get("location") or "")[:80],
+            "about": str(row.get("about") or "")[:240],
+            "verified": True,
+        })
+    items.sort(key=lambda item: (item["business"].casefold(), item["location"].casefold()))
+    return {"items": items[:50], "count": min(len(items), 50),
+            "note": "Only approved and verified dealer profiles are shown. Verification is not a guarantee of product quality or transaction safety."}
+
+
 def my_dealer(store, user, data):
     """Application status, for the status tracker and the verified badge."""
     core.require_dict(data or {})
