@@ -163,6 +163,14 @@
       <p id="behaviourStatus" class="feed-note" role="status" aria-live="polite">Load aggregate activity trends.</p>
       <div id="behaviourSummary" aria-live="polite"></div>
     </section>
+    <section class="fraud-panel" aria-labelledby="structuralTitle">
+      <div class="geo-cluster-heading"><div>
+        <h2 id="structuralTitle">Marketplace structural analysis</h2>
+        <p class="tracker-note">Aggregate relationship patterns across users, dealers, listings, groups and reports. This view shows graph structure only, not individual IDs or private location coordinates.</p>
+      </div><button type="button" class="dealer-cta ghost" id="refreshStructural">Analyse structure</button></div>
+      <p id="structuralStatus" class="feed-note" role="status" aria-live="polite">Run an aggregate structural analysis of the sampled marketplace graph.</p>
+      <div id="structuralResult" aria-live="polite"></div>
+    </section>
     <section class="supply-demand-panel" aria-labelledby="supplyDemandTitle">
       <h2 id="supplyDemandTitle">Supply-demand outlook</h2>
       <p class="tracker-note">Compare buyer-post demand with dealer-listing supply across two rolling 30-day windows. These are listing counts, not completed sales or inventory units.</p>
