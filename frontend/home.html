@@ -185,6 +185,35 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="reportModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="reportTitle">
+    <div class="modal-header">
+      <h2 id="reportTitle">Report a post</h2>
+      <button class="close-btn" type="button" data-action="closeModal" data-arg="reportModal" aria-label="Close">×</button>
+    </div>
+    <p id="reportPostLabel" class="feed-note"></p>
+    <form id="reportForm">
+      <div class="form-group">
+        <label for="reportReason">Why are you reporting this?</label>
+        <select class="form-control" id="reportReason" required>
+          <option value="">Choose a reason</option>
+          <option value="Misleading or inaccurate listing">Misleading or inaccurate listing</option>
+          <option value="Spam or repeated content">Spam or repeated content</option>
+          <option value="Suspicious or potentially fraudulent activity">Suspicious or potentially fraudulent activity</option>
+          <option value="Inappropriate or abusive content">Inappropriate or abusive content</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="reportDetails">Additional details (optional)</label>
+        <textarea class="form-control" id="reportDetails" rows="3" maxlength="300" placeholder="Share helpful context (optional)"></textarea>
+      </div>
+      <p class="form-error" id="reportError" role="alert"></p>
+      <button class="interest-btn" id="submitReport" style="width:100%" type="submit">Submit report</button>
+    </form>
+  </div>
+</div>
+
 <div class="modal-overlay" id="authModal">
   <div class="modal">
     <div class="modal-header">
