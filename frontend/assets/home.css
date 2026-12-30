@@ -812,3 +812,14 @@ mark.search-hit {
  background:none !important;box-shadow:none !important;color:var(--muted) !important;
  font-weight:500 !important;transform:none !important;
 }
+
+.recommendations-panel{margin:1.25rem 0 1.5rem;padding:clamp(.9rem,2.5vw,1.25rem);border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);}
+.recommendations-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;flex-wrap:wrap;}
+.recommendations-heading h2{margin:0;font-size:1.1rem;}
+.recommendations-heading .feed-note{margin:.35rem 0 0;}
+.recommendations-refresh{border:1px solid var(--line);border-radius:var(--radius-md);padding:.55rem .8rem;background:var(--surface);color:var(--text);font:inherit;cursor:pointer;}
+.recommendations-feed{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.8rem;margin-top:1rem;}
+.recommendation-item{min-width:0;}
+.recommendation-reason{margin:0 0 .35rem;color:var(--muted);font-size:.82rem;font-weight:600;}
+.recommendation-item .post-card{margin:0;height:100%;}
+@media(max-width:38rem){.recommendations-heading>button{width:100%;}}
