@@ -1,17 +1,22 @@
 """Bounded directed relationship graph and reachability analysis for admin intelligence."""
 from collections import deque
+from itertools import islice
 
 MAX_NODES = 1000
 MAX_EDGES = 3000
 MAX_DEPTH = 8
+MAX_NESTED_RELATIONSHIPS = 3000
 
 
-def _rows(value):
+def _rows(value, limit=MAX_NODES):
+    """Read at most the configured number of top-level snapshot records."""
     if isinstance(value, dict):
-        return [(str(key), row) for key, row in value.items() if isinstance(row, dict)]
-    if isinstance(value, list):
-        return [(str(index), row) for index, row in enumerate(value) if isinstance(row, dict)]
-    return []
+        items = islice(value.items(), limit)
+    elif isinstance(value, list):
+        items = islice(enumerate(value), limit)
+    else:
+        return []
+    return [(str(key), row) for key, row in items if isinstance(row, dict)]
 
 
 def _clean(value):
@@ -47,12 +52,19 @@ def build_graph(snapshot, max_nodes=MAX_NODES, max_edges=MAX_EDGES):
                 seen_edges.add(item)
                 edges.append({"from": source, "to": target, "type": relation})
 
+    collection_names = ("users", "dealers", "posts", "groupBuys", "moderationReports", "groupMembers", "interests")
+    source_truncated = any(
+        isinstance(snapshot.get(name), (dict, list)) and len(snapshot[name]) > MAX_NODES
+        for name in collection_names
+    )
     users = dict(_rows(snapshot.get("users")))
     dealers = dict(_rows(snapshot.get("dealers")))
     posts = dict(_rows(snapshot.get("posts")))
     groups = dict(_rows(snapshot.get("groupBuys")))
     reports = dict(_rows(snapshot.get("moderationReports")))
     members = snapshot.get("groupMembers") if isinstance(snapshot.get("groupMembers"), dict) else {}
+    nested_scans = 0
+    nested_truncated = False
 
     for uid, row in users.items():
         add_node("user", uid, row.get("name") or row.get("displayName"))
@@ -76,16 +88,32 @@ def build_graph(snapshot, max_nodes=MAX_NODES, max_edges=MAX_EDGES):
         if linked_post:
             add_edge(add_node("post", linked_post), group_node, "organises")
         group_members = members.get(group_id, {})
-        for uid in (group_members.keys() if isinstance(group_members, dict) else []):
-            add_edge(group_node, add_node("user", str(uid)), "has_member")
+        if isinstance(group_members, dict):
+            remaining = MAX_NESTED_RELATIONSHIPS - nested_scans
+            if len(group_members) > remaining:
+                nested_truncated = True
+            for uid in islice(group_members.keys(), max(0, remaining)):
+                nested_scans += 1
+                add_edge(group_node, add_node("user", str(uid)), "has_member")
+            if nested_scans >= MAX_NESTED_RELATIONSHIPS:
+                nested_truncated = True
+                break
     interest_data = snapshot.get("interests")
-    for uid, values in (interest_data.items() if isinstance(interest_data, dict) else []):
-        values = values if isinstance(values, (list, dict)) else []
-        interests = values.keys() if isinstance(values, dict) else values
-        for value in interests:
-            label = _clean(value)
-            if label:
-                add_edge(add_node("user", str(uid)), add_node("interest", label), "interested_in")
+    if isinstance(interest_data, dict) and nested_scans < MAX_NESTED_RELATIONSHIPS:
+        for uid, values in islice(interest_data.items(), MAX_NODES):
+            values = values if isinstance(values, (list, dict)) else []
+            interests = values.keys() if isinstance(values, dict) else values
+            remaining = MAX_NESTED_RELATIONSHIPS - nested_scans
+            if len(values) > remaining:
+                nested_truncated = True
+            for value in islice(interests, max(0, remaining)):
+                nested_scans += 1
+                label = _clean(value)
+                if label:
+                    add_edge(add_node("user", str(uid)), add_node("interest", label), "interested_in")
+            if nested_scans >= MAX_NESTED_RELATIONSHIPS:
+                nested_truncated = True
+                break
     for report_id, row in reports.items():
         report_node = add_node("report", report_id, row.get("reason") or "Moderation report")
         post_id = _clean(row.get("postId"))
@@ -102,7 +130,7 @@ def build_graph(snapshot, max_nodes=MAX_NODES, max_edges=MAX_EDGES):
             add_edge(add_node("user", uid), add_node("location", location), "based_in")
 
     return {"nodes": list(nodes.values()), "edges": edges,
-            "truncated": len(nodes) >= max_nodes or len(edges) >= max_edges,
+            "truncated": source_truncated or nested_truncated or len(nodes) >= max_nodes or len(edges) >= max_edges,
             "limits": {"nodes": max_nodes, "edges": max_edges}}
 
 
