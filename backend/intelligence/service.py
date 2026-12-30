@@ -4,6 +4,8 @@ from intelligence import group_optimization
 from intelligence import market
 from intelligence import anomaly
 from intelligence import geospatial
+from intelligence import fraud
+from intelligence import decision_engine
 
 
 def _begin(store, user):
@@ -74,3 +76,39 @@ def admin_geospatial_clusters(store, user, data):
         if isinstance(uid, str) and uid and uid not in locations:
             locations[uid] = store.get("nearbyLocations/" + uid)
     return geospatial.cluster_market(posts, locations, min_users=3, max_clusters=25)
+
+
+def admin_decision_assessment(store, user, data):
+    """Combine listing verification and existing risk signals into an admin-only recommendation."""
+    data = core.require_dict(data or {})
+    listing_id = core.key(data.get("listingId"), "Listing")
+    post = store.get("posts/" + listing_id)
+    if not isinstance(post, dict):
+        raise core.NotFound("Listing not found.")
+    posts = store.recent("posts", 500)
+    reports = store.recent("moderationReports", 500)
+    uid = post.get("uid") if isinstance(post.get("uid"), str) else ""
+    account_risk = fraud.assess_user(uid, posts, reports, core.now_ms()) if uid else {"score": 0}
+    anomaly_result = anomaly.assess_posts(posts, core.now_ms())
+    anomaly_row = next(
+        (row for row in anomaly_result.get("anomalies", []) if row.get("postId") == listing_id),
+        None,
+    )
+    listing_reports = sum(
+        1 for row in (reports.values() if isinstance(reports, dict) else [])
+        if isinstance(row, dict) and row.get("postId") == listing_id and row.get("status") == "open"
+    )
+    trust_score = None
+    if post.get("type") == "Dealer" and uid:
+        dealer_row = store.get("dealers/" + uid)
+        trust = market.dealer_trust_assessment(uid, dealer_row, posts, reports)
+        trust_score = trust.get("score")
+    verification = store.get("listingChecks/" + listing_id)
+    if not isinstance(verification, dict):
+        verification = {"status": post.get("verificationStatus", "unknown")}
+    result = decision_engine.decide_listing(
+        verification, account_risk.get("score", 0),
+        anomaly_row.get("priority") if isinstance(anomaly_row, dict) else None,
+        trust_score, listing_reports,
+    )
+    return {"listingId": listing_id, **result}
