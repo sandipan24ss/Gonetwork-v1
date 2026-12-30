@@ -70,7 +70,7 @@ def test_recommendations_ignore_stale_and_invalid_timestamps():
         "old": _post("seller2", "Rice", created=1),
         "invalid": _post("seller3", "Rice", created="bad"),
     }
-    result = recommendations.recommend("viewer1", posts, now_ms=1000)
+    result = recommendations.recommend("viewer1", posts, now_ms=recommendations.MAX_AGE_MS + 2000)
     assert result["items"] == []
 
 
