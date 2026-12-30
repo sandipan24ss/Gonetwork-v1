@@ -209,7 +209,7 @@ def run_analyzer_suite(store, target_uid, listing_id=None, now_ms=None):
     required = [
         "account_fraud", "anomaly_detection", "dealer_trust", "relationship_graph",
         "structural_analysis", "recommendations", "supply_demand", "price_intelligence",
-        "group_opportunities", "geospatial_clusters", "behavioural_analytics",
+        "group_opportunities", "group_lifecycle", "geospatial_clusters", "behavioural_analytics",
         "decision_support", "unified_pipeline",
     ]
     completed = [name for name in required if name in results]
