@@ -636,6 +636,12 @@ def admin_decide_dealer(store, user, data):
         "dealer_verified_flag_persisted": saved_dealer.get("verified") is approved,
         "user_verified_flag_persisted": isinstance(saved_user, dict) and saved_user.get("verified") is approved,
         "all_listing_badges_synced": all(post.get("verified") is approved for post in dealer_posts),
+        "dealer_listing_risk_metric_reduced": (
+            action_loop.verify_metric_reduction(
+                before_suite, after_suite, "verifiedDealerListings"
+            )["verified"] if not approved else
+            after_suite.get("metrics", {}).get("dealerStatus") == "approved"
+        ),
         "pre_action_analyzer_suite_completed": before_suite.get("ok") is True,
         "post_action_analyzer_suite_completed": after_suite.get("ok") is True,
     }
@@ -729,6 +735,9 @@ def admin_delete_post(store, user, data):
     verification = action_loop.verify_checks({
         "listing_removed": store.get(f"posts/{post_id}") is None,
         "linked_reports_resolved": open_remaining == 0,
+        "open_report_risk_metric_not_increased": action_loop.verify_metric_reduction(
+            before_suite, after_suite, "openReportsForListing"
+        )["verified"],
         "pre_action_analyzer_suite_completed": before_suite.get("ok") is True,
         "post_action_analyzer_suite_completed": after_suite.get("ok") is True,
     })
@@ -948,6 +957,9 @@ def admin_close_report(store, user, data):
     reduction = action_loop.verify_reduction(before_open, after_open)
     verification = action_loop.verify_checks({
         "target_report_findings_reduced": reduction["verified"],
+        "open_report_risk_metric_not_increased": action_loop.verify_metric_reduction(
+            before_suite, after_suite, "openReportsForListing"
+        )["verified"],
         "pre_action_analyzer_suite_completed": before_suite.get("ok") is True,
         "post_action_analyzer_suite_completed": after_suite.get("ok") is True,
     })
