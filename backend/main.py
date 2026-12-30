@@ -77,6 +77,7 @@ ROUTES = {
     "/api/group-buys/optimise": intelligence_service.optimise_groups,
     "/api/market/price-intelligence": intelligence_service.price_intelligence,
     "/api/market/demand-forecast": intelligence_service.demand_forecast,
+    "/api/market/recommendations": intelligence_service.listing_recommendations,
     "/api/group-buys/create": logic.create_group,
     "/api/group-buys/join": logic.join_group,
     "/api/group-buys/leave": logic.leave_group,
