@@ -4,6 +4,7 @@ from intelligence import group_optimization
 from intelligence import market
 from intelligence import anomaly
 from intelligence import geospatial
+from intelligence import recommendations
 
 
 def _begin(store, user):
@@ -74,3 +75,16 @@ def admin_geospatial_clusters(store, user, data):
         if isinstance(uid, str) and uid and uid not in locations:
             locations[uid] = store.get("nearbyLocations/" + uid)
     return geospatial.cluster_market(posts, locations, min_users=3, max_clusters=25)
+
+
+def listing_recommendations(store, user, data):
+    """Authenticated content-based recommendations from saved interests and optional filters."""
+    data = core.require_dict(data or {})
+    _begin(store, user)
+    product = core.text(data.get("product"), "Product name", min_len=2, max_len=80, required=False)
+    category = core.text(data.get("category"), "Category", max_len=60, required=False)
+    location = core.text(data.get("location"), "Location", max_len=80, required=False)
+    return recommendations.recommend(
+        user["uid"], store.recent("posts", recommendations.SAMPLE_LIMIT),
+        {"product": product, "category": category, "location": location}, core.now_ms(),
+    )
