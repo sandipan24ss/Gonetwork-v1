@@ -122,42 +122,5 @@ if (groupProduct) {
     anchor: groupProduct, panelId: "groupPriceInsight",
   });
 
-  const checkButton = $("gCheck");
-  if (checkButton) {
-    checkButton.addEventListener("click", async (event) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      const product = groupProduct.value.trim();
-      if (product.length < 2) {
-        $("gErr").textContent = "Type the product name first.";
-        return;
-      }
-      checkButton.disabled = true;
-      $("gErr").textContent = "";
-      const hint = $("gHint");
-      hint.textContent = "Finding and ranking relevant open groups…";
-      hint.classList.add("show");
-      try {
-        const price = Number(String($("gPrice").value).replace(/[ ,₹]/g, ""));
-        const result = await api("/group-buys/optimise", {
-          product,
-          location: $("gLocation").value.trim(),
-          ...(price > 0 ? { price } : {}),
-        });
-        const rows = (result.opportunities || []).slice(0, 3);
-        const lines = rows.map((row) => {
-          const s = row.signals || {};
-          return `${row.product} · ${row.location} · match ${Math.round(row.score)}% · ${row.membersNeeded} more needed (product ${Math.round((s.productSimilarity || 0) * 100)}%, location ${Math.round((s.locationFit || 0) * 100)}%, price ${Math.round((s.priceFit || 0) * 100)}%, readiness ${Math.round((s.readiness || 0) * 100)}%)`;
-        });
-        hint.textContent = rows.length
-          ? `Top matching groups:\n${lines.join("\n")}\nSuggested minimum group size: ${result.suggestedMinimumMembers}. Rankings are suggestions; existing group terms are unchanged.`
-          : `No suitable open group found. Suggested minimum group size: ${result.suggestedMinimumMembers}. You could start a new group.`;
-        hint.style.whiteSpace = "pre-line";
-      } catch (error) {
-        $("gErr").textContent = error.message || "Couldn't rank group matches.";
-      } finally {
-        checkButton.disabled = false;
-      }
-    }, true);
-  }
+
 }
