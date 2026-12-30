@@ -30,6 +30,14 @@ def test_reduction_verification_requires_zero_or_improved_findings():
     assert verify_reduction(0, 0)["verified"] is False
 
 
+def test_metric_reduction_requires_a_valid_non_increasing_after_value():
+    from intelligence.action_loop import verify_metric_reduction
+    before = {"metrics": {"accountRiskScore": 30}}
+    after = {"metrics": {"accountRiskScore": 10}}
+    assert verify_metric_reduction(before, after, "accountRiskScore")["improved"] is True
+    assert verify_metric_reduction(after, before, "accountRiskScore")["verified"] is False
+
+
 def test_check_verification_lists_failed_postconditions():
     result = verify_checks({"persisted": True, "related_rows_synced": False})
     assert result["verified"] is False
