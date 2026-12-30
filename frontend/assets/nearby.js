@@ -1,4 +1,4 @@
-import { auth, api, watchAuth } from "./core.js";
+import { auth, api, apiRead, watchAuth } from "./core.js";
 
 const byId = (id) => document.getElementById(id);
 const areaInput = byId("areaInput");
@@ -26,7 +26,7 @@ function safe(value) {
 
 async function refreshLocation() {
   try {
-    const status = await api("/nearby/location", { action: "status" });
+    const status = await apiRead("/nearby/location", { action: "status" });
     savedLocation = !!status.saved;
     nearbyActive = savedLocation && status.active !== false;
     if (status.saved) {
