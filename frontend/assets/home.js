@@ -589,6 +589,8 @@ function renderFeed() {
       patched += 1;
     }
     if (patched < list.length) {
+      const staleNotice = [...feed.querySelectorAll(".feed-note")].find((node) => node.textContent.includes("Showing saved posts"));
+      if (staleNotice) staleNotice.remove();
       rendered = new Map(views.map((view) => [view.id, view.key]));
       document.getElementById("feedStatus").setAttribute("data-patched", String(patched));
       return; // the "load more" control and the count did not change
@@ -949,7 +951,8 @@ async function loadDealerStatus() {
     };
   } catch (e) {
     report("home: could not read the dealer status", e);
-    dealerStatus = { status: "none", verified: false, applied: false };
+    /* A transient failure must not erase the last successful dealer status. */
+    if (!dealerStatus) dealerStatus = { status: "none", verified: false, applied: false };
   }
   renderProfile();
 }
@@ -1246,8 +1249,13 @@ function showPage(page, fromHistory) {
       !document.getElementById("searchInput").value.trim()
     ) {
       const cards = document.querySelectorAll("#feed .post-card").length;
-      if (cards && cards === posts.length)
-        return void window.scrollTo({ top: 0, behavior: "smooth" });
+      if (cards && cards === posts.length) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        const heading = document.querySelector("#homePage h1");
+        if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+        document.title = "GoNetwork";
+        return;
+      }
     }
     renderFeed();
   }
