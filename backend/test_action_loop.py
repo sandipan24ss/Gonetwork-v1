@@ -1,3 +1,11 @@
+"""Integration fixtures for persisted admin-action verification."""
+import dealer
+from intelligence.action_loop import verify_checks, verify_reduction
+from test_backend import MemoryStore
+
+ADMIN = {"uid": "adminUid123", "admin": True}
+
+
 def test_full_analyzer_suite_reports_completed_analyzers_and_bounded_metrics():
     from intelligence.action_loop import run_analyzer_suite
     store = MemoryStore({
@@ -13,14 +21,6 @@ def test_full_analyzer_suite_reports_completed_analyzers_and_bounded_metrics():
     assert "unified_pipeline" in result["analyzersRun"]
     assert result["metrics"]["listingPresent"] is True
     assert result["automatedAction"] is False
-
-
-"""Integration fixtures for persisted admin-action verification."""
-import dealer
-from intelligence.action_loop import verify_checks, verify_reduction
-from test_backend import MemoryStore
-
-ADMIN = {"uid": "adminUid123", "admin": True}
 
 
 def test_reduction_verification_requires_zero_or_improved_findings():
