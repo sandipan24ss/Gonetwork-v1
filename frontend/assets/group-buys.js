@@ -570,30 +570,34 @@ function formValues() {
 }
 $("gCheck").addEventListener("click", async () => {
   const v = formValues(),
-    hint = $("gHint");
+    hint = $("gHint"),
+    btn = $("gCheck");
   $("gErr").textContent = "";
   if (v.product.length < 2) {
     $("gErr").textContent = "Type the product name first.";
     return;
   }
-  const btn = $("gCheck");
   btn.disabled = true;
+  hint.textContent = "Finding and ranking relevant open groups…";
+  hint.classList.add("show");
   try {
     const body = { product: v.product, location: v.location };
     if (v.price > 0) body.price = v.price;
-    const r = await api("/group-buys/matches", body);
-    const n = r.matches.length,
-      avg = r.summary.averageTargetPrice;
-    hint.textContent = n
-      ? `${n} other ${n === 1 ? "buyer wants" : "buyers want"} something similar` +
-        (avg ? ` · average target price ₹${Number(avg).toLocaleString("en-IN")}` : "") +
-        "."
-      : "No similar buyers yet. You would be the first.";
-    hint.classList.add("show");
+    const result = await api("/group-buys/optimise", body);
+    const rows = (result.opportunities || []).slice(0, 3);
+    const lines = rows.map((row) => {
+      const s = row.signals || {};
+      return `${row.product} · ${row.location} · match ${Math.round(row.score)}% · ${row.membersNeeded} more needed (product ${Math.round((s.productSimilarity || 0) * 100)}%, location ${Math.round((s.locationFit || 0) * 100)}%, price ${Math.round((s.priceFit || 0) * 100)}%, readiness ${Math.round((s.readiness || 0) * 100)}%)`;
+    });
+    hint.textContent = rows.length
+      ? `Top matching groups:\n${lines.join("\n")}\nSuggested minimum group size: ${result.suggestedMinimumMembers}. Rankings are suggestions; existing group terms are unchanged.`
+      : `No suitable open group found. Suggested minimum group size: ${result.suggestedMinimumMembers}. You could start a new group.`;
+    hint.style.whiteSpace = "pre-line";
   } catch (e) {
-    $("gErr").textContent = e.message;
+    $("gErr").textContent = e.message || "Couldn't rank group matches.";
+  } finally {
+    btn.disabled = false;
   }
-  btn.disabled = false;
 });
 $("createForm").addEventListener("submit", async (event) => {
   event.preventDefault();
