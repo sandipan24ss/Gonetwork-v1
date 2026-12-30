@@ -131,3 +131,40 @@
   .geo-cluster-metrics { justify-content: flex-start; }
   .geo-cluster-metrics > div { flex: 1 1 28%; }
 }
+
+.supply-demand-panel {
+  margin: 2rem 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--line, #d8e2e8);
+  border-radius: var(--radius-lg);
+  background: var(--surface, #fff);
+}
+.supply-demand-panel h2 { margin-top: 0; }
+.supply-demand-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: .75rem;
+  margin: 1rem 0;
+}
+.supply-demand-form .field { min-width: 0; margin: 0; }
+.supply-demand-form input { width: 100%; min-height: 2.8rem; }
+.supply-demand-result {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line, #d8e2e8);
+  border-radius: var(--radius-md);
+  background: var(--soft);
+}
+.supply-demand-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .75rem;
+}
+.supply-demand-grid > div { display: grid; gap: .2rem; }
+.supply-demand-grid span { color: var(--muted, #657681); font-size: .85rem; }
+.supply-demand-grid strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 48rem) {
+  .supply-demand-form { grid-template-columns: 1fr; }
+  .supply-demand-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
