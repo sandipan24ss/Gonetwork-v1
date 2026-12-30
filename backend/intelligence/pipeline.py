@@ -32,7 +32,7 @@ def combine_assessments(assessments):
     total_weight = 0.0
     weighted_score = 0.0
     signals = []
-    for name in sorted(WEIGHTS):
+    for name in WEIGHTS:
         item = assessments.get(name)
         if not isinstance(item, dict) or item.get("available") is False:
             continue
