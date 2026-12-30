@@ -52,6 +52,23 @@ def test_fraud_caps_score_and_ignores_reports_not_linked_to_owned_posts():
     assert result["automatedAction"] is False
 
 
+def test_fraud_exposes_reports_filed_as_neutral_context_not_risk():
+    posts = {"owned": {"uid": UID, "created": NOW}}
+    reports = {
+        "filed1": {"postId": "other1", "reporter": UID, "status": "open"},
+        "filed2": {"postId": "other2", "reporter": UID, "status": "closed"},
+    }
+    result = assess_user(UID, posts, reports, NOW)
+    assert result["score"] == 0
+    assert result["signals"] == []
+    assert result["contextSignals"] == [{
+        "code": "reports_filed_by_account",
+        "count": 2,
+        "riskPoints": 0,
+        "interpretation": "Context only; reports filed by this account are not treated as fraud evidence.",
+    }]
+
+
 @pytest.mark.parametrize("created", [None, "NaN", "not-a-time", -1, NOW + 999_999_999])
 def test_anomaly_timestamp_fixtures_are_reported_without_crashing(created):
     result = assess_posts({"p": {"uid": "u", "product": "Rice",
