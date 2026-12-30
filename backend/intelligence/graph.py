@@ -90,7 +90,9 @@ def build_graph(snapshot, max_nodes=MAX_NODES, max_edges=MAX_EDGES):
             for uid, interested in islice(post_interests.items(), max(0, remaining)):
                 nested_scans += 1
                 if interested:
-                    add_edge(add_node("user", str(uid)), add_node("interest", post_id), "interested_in")
+                    # An interest is a relationship to the listing itself, not a separate
+                    # interest node. This makes user -> post reachability and impact paths real.
+                    add_edge(add_node("user", str(uid)), post_node, "interested_in")
     for group_id, row in groups.items():
         group_node = add_node("group", group_id, row.get("product") or row.get("title"))
         linked_post = _clean(row.get("postId") or row.get("listingId"))
