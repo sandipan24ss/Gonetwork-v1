@@ -52,7 +52,7 @@ def build_graph(snapshot, max_nodes=MAX_NODES, max_edges=MAX_EDGES):
                 seen_edges.add(item)
                 edges.append({"from": source, "to": target, "type": relation})
 
-    collection_names = ("users", "dealers", "posts", "groupBuys", "moderationReports")
+    collection_names = ("users", "dealers", "posts", "groupBuys", "moderationReports", "groupMembers", "interests")
     source_truncated = any(
         isinstance(snapshot.get(name), (dict, list)) and len(snapshot[name]) > MAX_NODES
         for name in collection_names
@@ -96,6 +96,7 @@ def build_graph(snapshot, max_nodes=MAX_NODES, max_edges=MAX_EDGES):
                 nested_scans += 1
                 add_edge(group_node, add_node("user", str(uid)), "has_member")
             if nested_scans >= MAX_NESTED_RELATIONSHIPS:
+                nested_truncated = True
                 break
     interest_data = snapshot.get("interests")
     if isinstance(interest_data, dict) and nested_scans < MAX_NESTED_RELATIONSHIPS:
@@ -111,8 +112,7 @@ def build_graph(snapshot, max_nodes=MAX_NODES, max_edges=MAX_EDGES):
                 if label:
                     add_edge(add_node("user", str(uid)), add_node("interest", label), "interested_in")
             if nested_scans >= MAX_NESTED_RELATIONSHIPS:
-                if len(interest_data) > MAX_NODES:
-                    nested_truncated = True
+                nested_truncated = True
                 break
     for report_id, row in reports.items():
         report_node = add_node("report", report_id, row.get("reason") or "Moderation report")
