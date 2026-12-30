@@ -38,6 +38,7 @@ test("a watchdog is armed on every page before any module runs", () => {
     "group-buys.html",
     "dealer.html",
     "admin.html",
+    "dealers.html",
   ]) {
     const html = readFileSync(join(root, page), "utf8");
     assert.match(
@@ -75,6 +76,7 @@ test("no page still calls the raw auth listener without a deadline", () => {
     "group-buys.js",
     "dealer-page.js",
     "admin.js",
+    "dealers.js",
   ]) {
     const source = readFileSync(join(root, "assets", file), "utf8");
     assert.doesNotMatch(
@@ -94,6 +96,7 @@ test("no page links to a file that does not exist", () => {
     "group-buys.html",
     "dealer.html",
     "admin.html",
+    "dealers.html",
   ]) {
     const html = readFileSync(join(root, page), "utf8");
     for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
